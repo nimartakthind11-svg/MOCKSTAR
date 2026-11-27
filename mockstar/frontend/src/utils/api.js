@@ -96,3 +96,20 @@ export const sessionApi = {
   getReport: (sessionId) =>
     request("GET", `/sessions/${sessionId}/report`),
 };
+
+// --- ML Performance Classification ---
+export const performanceApi = {
+  // Stored tier for a completed session (computed on demand for older sessions).
+  getSessionClassification: (sessionId) =>
+    request("GET", `/sessions/${sessionId}/classification`),
+
+  classify: (transcript, { interviewType, difficulty, questionCount } = {}) =>
+    request("POST", "/performance/classify", {
+      transcript,
+      interview_type: interviewType || null,
+      difficulty: difficulty || null,
+      question_count: questionCount || null,
+    }),
+
+  modelInfo: () => request("GET", "/performance/model-info"),
+};

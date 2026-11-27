@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import MLPerformanceInsight from "./MLPerformanceInsight";
 
 const injectStyles = () => {
   if (document.getElementById("pr-styles")) return;
@@ -166,6 +167,9 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
             </div>
 
           </div>
+
+          {/* ML performance tier (supplementary; renders nothing if unavailable) */}
+          <MLPerformanceInsight classification={report.mlClassification} sessionId={report.sessionId} />
 
           {/* Transcript List */}
           <div className="pr-fade-up" style={{ animationDelay: "0.2s" }}>

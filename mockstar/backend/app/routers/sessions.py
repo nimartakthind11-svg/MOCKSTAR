@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from uuid import UUID
 from app.database import get_db
 from app import models, schemas, auth
 from app.services.gemini import gemini_service
+from app.ml.performance.classifier import classify_safely, performance_classifier
 
 router = APIRouter(
     prefix="/api/sessions",
@@ -149,11 +150,23 @@ def submit_session(
             focus_domain=focus_domain
         )
 
+        # Supplementary ML performance tier (see app/ml/performance). It runs
+        # only after a successful Gemini evaluation and classify_safely never
+        # raises, so the failure handling below is unaffected; on any ML error
+        # the session is simply stored without an "ml_classification" key.
+        ml_classification = classify_safely(
+            transcript_dicts,
+            interview_type=session.interview_type,
+            difficulty=session.difficulty,
+            question_count=session.question_count,
+            reference_score=evaluation["score"],
+        )
+
         # Update database record
         session.score = evaluation["score"]
         # Store detailed evaluation and conversation in the transcript column
         # We combine transcription texts and evaluation metadata into JSON
-        session.transcript = {
+        stored_transcript = {
             "messages": transcript_dicts,
             "evaluation": {
                 "feedback": evaluation["feedback"],
@@ -161,6 +174,9 @@ def submit_session(
                 "weaknesses": evaluation["weaknesses"]
             }
         }
+        if ml_classification is not None:
+            stored_transcript["ml_classification"] = ml_classification
+        session.transcript = stored_transcript
         db.commit()
         db.refresh(session)
     except Exception:
@@ -270,5 +286,16 @@ def get_session_report(
         "date": session.created_at.strftime("%b %d, %Y"),
         "feedback": evaluation.get("feedback", "No feedback available."),
         "strengths": evaluation.get("strengths", []),
-        "weaknesses": evaluation.get("weaknesses", [])
+        "weaknesses": evaluation.get("weaknesses", []),
+        # Additive key. None for sessions classified before this feature existed or
+        # by an older model version; GET /api/sessions/{id}/classification
+        # computes (and caches) a current result for those on demand.
+        "ml_classification": _current_ml_classification(session.transcript)
     }
+
+
+def _current_ml_classification(transcript) -> Optional[Dict[str, Any]]:
+    stored = transcript.get("ml_classification") if isinstance(transcript, dict) else None
+    if isinstance(stored, dict) and stored.get("model_version") == performance_classifier.version:
+        return stored
+    return None
