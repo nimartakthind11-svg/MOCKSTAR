@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 
-const Navbar = ({ onAuthClick }) => {
+const Navbar = ({ onAuthClick, onContactClick }) => {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === 'dark';
   const [activeLink, setActiveLink] = useState('how-it-works');
@@ -70,14 +70,22 @@ const Navbar = ({ onAuthClick }) => {
             { label: 'How it works', id: 'how-it-works' },
             { label: 'Features', id: 'features' },
             { label: 'FAQ', id: 'faq' },
-            { label: 'Contact : mocktane@gmail.com', id: 'contact' }
+            { label: 'Contact', id: 'contact' }
           ].map((link) => {
             const isActive = activeLink === link.id;
             return (
               <a
                 key={link.id}
                 href={`#${link.id}`}
-                onClick={(e) => scrollToSection(e, link.id)}
+                onClick={(e) => {
+                  if (link.id === 'contact' && onContactClick) {
+                    e.preventDefault();
+                    setActiveLink('contact');
+                    onContactClick();
+                  } else {
+                    scrollToSection(e, link.id);
+                  }
+                }}
                 style={{
                   fontSize: 13,
                   fontWeight: 500,

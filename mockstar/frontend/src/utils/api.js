@@ -96,3 +96,9 @@ export const sessionApi = {
   getReport: (sessionId) =>
     request("GET", `/sessions/${sessionId}/report`),
 };
+
+// --- Feedback ---
+export const feedbackApi = {
+  submit: ({ rating, category, message }) =>
+    request("POST", "/feedback", { rating, category, message }),
+};

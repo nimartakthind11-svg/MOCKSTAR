@@ -40,7 +40,7 @@ const ThemeToggle = () => {
 };
 
 /* ── Dashboard Navbar ── */
-const DashboardNav = ({ userProfile, onLogout, onEditProfile, activeTab, onTabChange }) => {
+const DashboardNav = ({ userProfile, onLogout, onEditProfile, activeTab, onTabChange, onContactClick }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navItems = [
     { id: "overview", label: "Overview", icon: (<svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>) },
@@ -137,6 +137,18 @@ const DashboardNav = ({ userProfile, onLogout, onEditProfile, activeTab, onTabCh
             </button>
           )}
 
+          {onContactClick && (
+            <button
+              onClick={onContactClick}
+              className="hide-mobile"
+              style={{ fontSize: 13, fontWeight: 500, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", transition: "color 0.2s" }}
+              onMouseEnter={e => e.target.style.color = "var(--accent)"}
+              onMouseLeave={e => e.target.style.color = "var(--text-muted)"}
+            >
+              Contact
+            </button>
+          )}
+
           <button
             onClick={onLogout}
             style={{ fontSize: 13, fontWeight: 500, color: "var(--text-muted)", background: "none", border: "none", cursor: "pointer", transition: "color 0.2s" }}
@@ -167,6 +179,14 @@ const DashboardNav = ({ userProfile, onLogout, onEditProfile, activeTab, onTabCh
               {item.icon} {item.label}
             </button>
           ))}
+          {onContactClick && (
+            <button
+              onClick={() => { onContactClick(); setMobileOpen(false); }}
+              style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 10, border: "none", background: "transparent", color: "var(--text-muted)", fontSize: 14, fontWeight: 500, cursor: "pointer", textAlign: "left" }}
+            >
+              Contact &amp; Feedback
+            </button>
+          )}
         </div>
       )}
     </nav>
@@ -632,7 +652,7 @@ const ProfileTab = ({ userProfile, onEditProfile }) => {
 };
 
 /* ── Dashboard Root ── */
-const Dashboard = ({ onLogout, userProfile, onEditProfile, onUploadResume, onStartSession, sessions = [] }) => {
+const Dashboard = ({ onLogout, userProfile, onEditProfile, onUploadResume, onStartSession, sessions = [], onNavigate }) => {
   const [activeTab, setActiveTab] = useState("overview");
 
   return (
@@ -643,6 +663,7 @@ const Dashboard = ({ onLogout, userProfile, onEditProfile, onUploadResume, onSta
         onEditProfile={onEditProfile}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onContactClick={onNavigate ? () => onNavigate("contact") : undefined}
       />
       <main style={{ maxWidth: 1100, margin: "0 auto", width: "100%", padding: "40px 32px", flex: 1 }}>
         {activeTab === "overview" && (

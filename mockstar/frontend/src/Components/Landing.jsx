@@ -74,7 +74,7 @@ const injectMarqueeStyles = () => {
 };
 
 /* ─── MAIN LANDING ─── */
-export default function Landing({ onStartPractice }) {
+export default function Landing({ onStartPractice, onContactClick }) {
   useEffect(() => {
     injectMarqueeStyles();
   }, []);
@@ -366,6 +366,15 @@ export default function Landing({ onStartPractice }) {
             <a href="#how-it-works" style={{ fontSize: 14, color: 'var(--text-muted)', textDecoration: 'none', fontWeight: 500 }}>How it works</a>
             <a href="#features" style={{ fontSize: 14, color: 'var(--text-muted)', textDecoration: 'none', fontWeight: 500 }}>Features</a>
             <a href="#faq" style={{ fontSize: 14, color: 'var(--text-muted)', textDecoration: 'none', fontWeight: 500 }}>FAQ</a>
+            {onContactClick && (
+              <button
+                type="button"
+                onClick={onContactClick}
+                style={{ fontSize: 14, color: 'var(--text-muted)', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: 500, fontFamily: 'inherit' }}
+              >
+                Contact
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: 16 }}>
