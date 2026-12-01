@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from "react";
-import { getToken, clearToken, profileApi, sessionApi } from "./utils/api";
+import { getToken, clearToken, profileApi, sessionApi, wakeUpBackend } from "./utils/api";
 import Navbar from "./Components/Navbar";
 import Hero from "./Components/Hero";
 import Landing from "./Components/Landing";
@@ -44,10 +44,14 @@ function AppInner() {
   // ✅ All hooks at the top level — never inside conditionals
   const { theme, toggleTheme } = useTheme();
 
-  // Auto-login: if a valid token exists in localStorage, fetch the profile
+  // Auto-login: if a valid token exists in localStorage, fetch the profile;
+  // otherwise ping the backend so cold-starting hosts (e.g. Render) wake early.
   useEffect(() => {
     const token = getToken();
-    if (!token) return;
+    if (!token) {
+      wakeUpBackend();
+      return;
+    }
     profileApi.get()
       .then((profile) => {
         setUserProfile({

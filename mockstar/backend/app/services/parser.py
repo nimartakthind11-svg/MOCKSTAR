@@ -1,3 +1,5 @@
+
+# pyrefly: ignore [missing-import]
 import pdfplumber
 import io
 import re

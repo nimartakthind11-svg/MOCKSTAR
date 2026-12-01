@@ -71,7 +71,11 @@ app = FastAPI(
 if not settings.ALLOWED_ORIGINS:
     raise RuntimeError("ALLOWED_ORIGINS environment variable is missing or empty. Please specify allowed origins for CORS.")
 
-allowed_origins = [origin.strip() for origin in settings.ALLOWED_ORIGINS.split(",") if origin.strip()]
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in settings.ALLOWED_ORIGINS.split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
@@ -99,3 +103,10 @@ def read_root():
         "status": "online",
         "documentation": "/docs"
     }
+
+
+@app.get("/health")
+@app.get("/api/health")
+def health_check():
+    """Lightweight health check endpoint for uptime and cold-start wake-up pings."""
+    return {"status": "ok"}

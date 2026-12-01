@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import uuid
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
@@ -54,10 +55,11 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
         user_id: str = payload.get("sub")
         if user_id is None:
             raise credentials_exception
-    except JWTError:
+        parsed_user_id = uuid.UUID(str(user_id))
+    except (JWTError, ValueError, TypeError):
         raise credentials_exception
-        
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+
+    user = db.query(models.User).filter(models.User.id == parsed_user_id).first()
     if user is None:
         raise credentials_exception
         
