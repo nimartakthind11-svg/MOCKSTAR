@@ -252,94 +252,394 @@ const StatCard = ({ label, value, icon, color }) => {
 };
 
 /* ── Session List ── */
-const SessionList = ({ sessions }) => (
-  <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 20, overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
-    {sessions.length > 0 ? (
-      <div>
-        {sessions.map((session, i) => (
-          <div
-            key={session.id}
-            style={{
-              padding: "18px 24px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 16,
-              borderBottom: i < sessions.length - 1 ? "1px solid var(--border)" : "none",
-              transition: "background 0.15s ease",
-              cursor: "default",
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = "var(--bg-subtle)"}
-            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+const SessionList = ({
+  sessions,
+  onViewReport,
+  onDownloadReport,
+  onDeleteSession,
+  loadingSessionId,
+  loadingAction,
+  showEmptySearch,
+  onClearFilters,
+}) => {
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [downloadMenuId, setDownloadMenuId] = useState(null);
+
+  return (
+    <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 20, overflow: "visible", boxShadow: "var(--shadow-sm)" }}>
+      {sessions.length > 0 ? (
+        <div>
+          {sessions.map((session, i) => {
+            const isRowBusy = loadingSessionId === session.id;
+            const isViewing = isRowBusy && loadingAction === "view";
+            const isDownloading = isRowBusy && loadingAction === "download";
+            const isDeleting = isRowBusy && loadingAction === "delete";
+            const hasScore = session.hasScore !== undefined ? session.hasScore : session.score != null;
+            const isConfirmingDelete = confirmDeleteId === session.id;
+            const isMenuOpen = downloadMenuId === session.id;
+
+            return (
               <div
+                key={session.id}
+                onClick={() => {
+                  if (!isRowBusy && !isConfirmingDelete && onViewReport) {
+                    setDownloadMenuId(null);
+                    onViewReport(session);
+                  }
+                }}
                 style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: "var(--accent-soft)",
+                  padding: "18px 24px",
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
+                  justifyContent: "space-between",
+                  gap: 16,
+                  flexWrap: "wrap",
+                  borderBottom: i < sessions.length - 1 ? "1px solid var(--border)" : "none",
+                  borderTopLeftRadius: i === 0 ? 20 : 0,
+                  borderTopRightRadius: i === 0 ? 20 : 0,
+                  borderBottomLeftRadius: i === sessions.length - 1 ? 20 : 0,
+                  borderBottomRightRadius: i === sessions.length - 1 ? 20 : 0,
+                  transition: "background 0.15s ease",
+                  cursor: onViewReport ? "pointer" : "default",
                 }}
+                onMouseEnter={e => e.currentTarget.style.background = "var(--bg-subtle)"}
+                onMouseLeave={e => e.currentTarget.style.background = "transparent"}
               >
-                <svg width="16" height="16" fill="none" stroke="var(--accent)" strokeWidth="2" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                </svg>
+                <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 220, flex: "1 1 260px" }}>
+                  <div
+                    style={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 12,
+                      background: "var(--accent-soft)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <svg width="16" height="16" fill="none" stroke="var(--accent)" strokeWidth="2" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                    </svg>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 4px", textTransform: "capitalize" }}>
+                      {session.role}
+                    </p>
+                    <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "var(--text-muted)" }}>
+                      <span>{session.date}</span>
+                      {session.interviewType && (
+                        <>
+                          <span>·</span>
+                          <span style={{ textTransform: "capitalize" }}>{session.interviewType}</span>
+                        </>
+                      )}
+                      {session.difficulty && (
+                        <>
+                          <span>·</span>
+                          <span style={{ textTransform: "capitalize" }}>{session.difficulty}</span>
+                        </>
+                      )}
+                      {session.questionCount != null && (
+                        <>
+                          <span>·</span>
+                          <span>{session.questionCount}Q</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap" }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {hasScore ? (
+                    <div
+                      style={{
+                        padding: "4px 12px",
+                        borderRadius: 999,
+                        background: `${session.scoreColor}18`,
+                        border: `1.5px solid ${session.scoreColor}40`,
+                      }}
+                    >
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 13, fontWeight: 700, color: session.scoreColor }}>
+                        {session.score}
+                      </span>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, color: "var(--text-muted)", marginLeft: 2 }}>/100</span>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        padding: "4px 12px",
+                        borderRadius: 999,
+                        background: "var(--bg-subtle)",
+                        border: "1px solid var(--border-strong)",
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: "var(--text-muted)",
+                      }}
+                    >
+                      In Progress
+                    </div>
+                  )}
+
+                  {onViewReport && (
+                    <button
+                      type="button"
+                      disabled={isRowBusy}
+                      onClick={() => {
+                        setDownloadMenuId(null);
+                        onViewReport(session);
+                      }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        padding: "6px 12px",
+                        borderRadius: 999,
+                        border: "1px solid var(--border-strong)",
+                        background: "var(--bg-card)",
+                        color: "var(--text-primary)",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: isRowBusy ? "wait" : "pointer",
+                        opacity: isRowBusy && !isViewing ? 0.6 : 1,
+                        transition: "all 0.15s ease",
+                      }}
+                      onMouseEnter={e => { if (!isRowBusy) { e.currentTarget.style.borderColor = "var(--accent)"; e.currentTarget.style.color = "var(--accent)"; } }}
+                      onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--border-strong)"; e.currentTarget.style.color = "var(--text-primary)"; }}
+                    >
+                      <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                      </svg>
+                      {isViewing ? "Loading..." : "View"}
+                    </button>
+                  )}
+
+                  {onDownloadReport && (
+                    <div style={{ position: "relative" }}>
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() => setDownloadMenuId(isMenuOpen ? null : session.id)}
+                        title="Download report"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          padding: "6px 12px",
+                          borderRadius: 999,
+                          border: "1px solid var(--border-strong)",
+                          background: "var(--bg-card)",
+                          color: "var(--text-primary)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: isRowBusy ? "wait" : "pointer",
+                          opacity: isRowBusy && !isDownloading ? 0.6 : 1,
+                          transition: "all 0.15s ease",
+                        }}
+                        onMouseEnter={e => { if (!isRowBusy) { e.currentTarget.style.borderColor = "var(--accent)"; e.currentTarget.style.color = "var(--accent)"; } }}
+                        onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--border-strong)"; e.currentTarget.style.color = "var(--text-primary)"; }}
+                      >
+                        <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                        {isDownloading ? "Saving..." : "Download"}
+                      </button>
+
+                      {isMenuOpen && (
+                        <div
+                          style={{
+                            position: "absolute",
+                            right: 0,
+                            top: "calc(100% + 6px)",
+                            minWidth: 165,
+                            zIndex: 40,
+                            background: "var(--bg-card)",
+                            border: "1px solid var(--border)",
+                            borderRadius: 12,
+                            boxShadow: "var(--shadow-lg)",
+                            padding: 4,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 2,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => { setDownloadMenuId(null); onDownloadReport(session, "html"); }}
+                            style={{
+                              display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%",
+                              padding: "8px 10px", borderRadius: 8, border: "none", background: "transparent",
+                              color: "var(--text-primary)", fontSize: 12, fontWeight: 500, cursor: "pointer", textAlign: "left",
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.background = "var(--bg-subtle)"}
+                            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+                          >
+                            <span>HTML Report</span>
+                            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, color: "var(--text-muted)" }}>.html</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setDownloadMenuId(null); onDownloadReport(session, "txt"); }}
+                            style={{
+                              display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%",
+                              padding: "8px 10px", borderRadius: 8, border: "none", background: "transparent",
+                              color: "var(--text-primary)", fontSize: 12, fontWeight: 500, cursor: "pointer", textAlign: "left",
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.background = "var(--bg-subtle)"}
+                            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+                          >
+                            <span>Plain Text</span>
+                            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, color: "var(--text-muted)" }}>.txt</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {onDeleteSession && (
+                    isConfirmingDelete ? (
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <button
+                          type="button"
+                          disabled={isRowBusy}
+                          onClick={() => { setConfirmDeleteId(null); onDeleteSession(session); }}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: 999,
+                            border: "1px solid #B84040",
+                            background: "#B84040",
+                            color: "#fff",
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: isRowBusy ? "wait" : "pointer",
+                          }}
+                        >
+                          {isDeleting ? "Deleting..." : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRowBusy}
+                          onClick={() => setConfirmDeleteId(null)}
+                          style={{
+                            padding: "6px 10px",
+                            borderRadius: 999,
+                            border: "1px solid var(--border-strong)",
+                            background: "transparent",
+                            color: "var(--text-muted)",
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() => { setDownloadMenuId(null); setConfirmDeleteId(session.id); }}
+                        title="Delete session"
+                        aria-label={`Delete ${session.role} session`}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 30,
+                          height: 30,
+                          borderRadius: "50%",
+                          border: "1px solid transparent",
+                          background: "transparent",
+                          color: "var(--text-muted)",
+                          cursor: isRowBusy ? "wait" : "pointer",
+                          transition: "all 0.15s ease",
+                        }}
+                        onMouseEnter={e => { if (!isRowBusy) { e.currentTarget.style.color = "#B84040"; e.currentTarget.style.background = "rgba(184, 64, 64, 0.08)"; } }}
+                        onMouseLeave={e => { e.currentTarget.style.color = "var(--text-muted)"; e.currentTarget.style.background = "transparent"; }}
+                      >
+                        <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
+                        </svg>
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
-              <div>
-                <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 3px" }}>{session.role}</p>
-                <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "var(--text-muted)", margin: 0 }}>{session.date}</p>
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-              <div
-                style={{
-                  padding: "4px 14px",
-                  borderRadius: 999,
-                  background: `${session.scoreColor}18`,
-                  border: `1.5px solid ${session.scoreColor}40`,
-                }}
-              >
-                <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 14, fontWeight: 700, color: session.scoreColor }}>
-                  {session.score}
-                </span>
-                <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, color: "var(--text-muted)", marginLeft: 2 }}>/100</span>
-              </div>
-            </div>
+            );
+          })}
+        </div>
+      ) : showEmptySearch ? (
+        <div style={{ padding: "48px 32px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
+          <p style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)", margin: 0 }}>No matching sessions</p>
+          <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "var(--text-muted)", margin: 0 }}>
+            Try adjusting your search or filters.
+          </p>
+          {onClearFilters && (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              style={{
+                marginTop: 4,
+                padding: "7px 16px",
+                borderRadius: 999,
+                border: "1px solid var(--border-strong)",
+                background: "transparent",
+                color: "var(--accent)",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div style={{ padding: "56px 32px", display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: "50%",
+              border: "2px dashed var(--border)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <svg width="22" height="22" fill="none" stroke="var(--border-strong)" strokeWidth="1.5" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            </svg>
           </div>
-        ))}
-      </div>
-    ) : (
-      <div style={{ padding: "56px 32px", display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: "50%",
-            border: "2px dashed var(--border)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <svg width="22" height="22" fill="none" stroke="var(--border-strong)" strokeWidth="1.5" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-          </svg>
+          <div>
+            <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 4px" }}>No sessions yet</p>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "var(--text-muted)", margin: 0 }}>Start practicing to see your history here.</p>
+          </div>
         </div>
-        <div>
-          <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text-primary)", margin: "0 0 4px" }}>No sessions yet</p>
-          <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "var(--text-muted)", margin: 0 }}>Start practicing to see your history here.</p>
-        </div>
-      </div>
-    )}
-  </div>
-);
+      )}
+    </div>
+  );
+};
 
 /* ── Overview Tab ── */
-const OverviewTab = ({ userProfile, sessions, onUploadResume, onStartSession, onEditProfile, onTabChange }) => (
+const OverviewTab = ({
+  userProfile,
+  sessions,
+  onUploadResume,
+  onStartSession,
+  onEditProfile,
+  onTabChange,
+  onViewReport,
+  onDownloadReport,
+  loadingSessionId,
+  loadingAction,
+  historyError,
+  onClearHistoryError,
+}) => (
   <div className="animate-fadeIn" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
 
     {/* Profile incomplete banner */}
@@ -456,24 +756,229 @@ const OverviewTab = ({ userProfile, sessions, onUploadResume, onStartSession, on
           </button>
         )}
       </div>
-      <SessionList sessions={sessions.slice(0, 3)} />
+      {historyError && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", borderRadius: 12, background: "rgba(184, 64, 64, 0.08)", border: "1px solid rgba(184, 64, 64, 0.3)", color: "#B84040", fontSize: 13 }}>
+          <span>{historyError}</span>
+          {onClearHistoryError && (
+            <button type="button" onClick={onClearHistoryError} style={{ background: "none", border: "none", color: "#B84040", fontWeight: 700, cursor: "pointer" }}>✕</button>
+          )}
+        </div>
+      )}
+      <SessionList
+        sessions={sessions.slice(0, 3)}
+        onViewReport={onViewReport ? (s) => onViewReport(s, "overview") : undefined}
+        onDownloadReport={onDownloadReport}
+        loadingSessionId={loadingSessionId}
+        loadingAction={loadingAction}
+      />
     </div>
   </div>
 );
 
 /* ── Sessions Tab ── */
-const SessionsTab = ({ sessions }) => (
-  <div className="animate-fadeIn" style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 48 }}>
-    <div>
-      <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.12em", color: "var(--accent)", marginBottom: 8 }}>History</p>
-      <h2 style={{ fontFamily: "'Fraunces', serif", fontSize: 30, fontWeight: 500, color: "var(--text-primary)", margin: 0, letterSpacing: "-0.02em" }}>All Sessions</h2>
-      <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
-        {sessions.length} session{sessions.length !== 1 ? "s" : ""} completed
-      </p>
+const SessionsTab = ({
+  sessions,
+  onViewReport,
+  onDownloadReport,
+  onDeleteSession,
+  loadingSessionId,
+  loadingAction,
+  historyError,
+  onClearHistoryError,
+  onStartSession,
+}) => {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const scoredSessions = sessions.filter((s) => (s.hasScore !== undefined ? s.hasScore : s.score != null));
+  const avgScore = scoredSessions.length > 0
+    ? Math.round(scoredSessions.reduce((sum, s) => sum + (s.score || 0), 0) / scoredSessions.length)
+    : null;
+  const bestScore = scoredSessions.length > 0
+    ? Math.max(...scoredSessions.map((s) => s.score || 0))
+    : null;
+
+  const query = searchQuery.trim().toLowerCase();
+  const filteredSessions = sessions.filter((s) => {
+    if (typeFilter !== "all" && (s.interviewType || "").toLowerCase() !== typeFilter) {
+      return false;
+    }
+    const status = s.status || (s.score != null ? "completed" : "in_progress");
+    if (statusFilter !== "all" && status !== statusFilter) {
+      return false;
+    }
+    if (query) {
+      const haystack = [
+        s.role,
+        s.interviewType,
+        s.difficulty,
+        s.date,
+        ...(s.focusAreas || []),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const hasActiveFilters = Boolean(query || typeFilter !== "all" || statusFilter !== "all");
+
+  return (
+    <div className="animate-fadeIn" style={{ display: "flex", flexDirection: "column", gap: 24, paddingBottom: 48 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
+        <div>
+          <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.12em", color: "var(--accent)", marginBottom: 8 }}>History</p>
+          <h2 style={{ fontFamily: "'Fraunces', serif", fontSize: 30, fontWeight: 500, color: "var(--text-primary)", margin: 0, letterSpacing: "-0.02em" }}>
+            Interview Reports &amp; History
+          </h2>
+          <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: "var(--text-muted)", marginTop: 6 }}>
+            {sessions.length} session{sessions.length !== 1 ? "s" : ""} recorded · Click any session to view or download its report
+          </p>
+        </div>
+        {onStartSession && (
+          <button
+            type="button"
+            onClick={onStartSession}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 20px",
+              background: "var(--accent)",
+              color: "#F8F5F2",
+              border: "none",
+              borderRadius: 999,
+              fontSize: 13,
+              fontWeight: 600,
+              cursor: "pointer",
+              boxShadow: "0 4px 14px var(--accent-glow)",
+            }}
+          >
+            New Interview →
+          </button>
+        )}
+      </div>
+
+      {sessions.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+          <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 16, padding: "14px 18px" }}>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "0 0 4px" }}>Total Sessions</p>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>{sessions.length}</p>
+          </div>
+          <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 16, padding: "14px 18px" }}>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "0 0 4px" }}>Completed</p>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 700, color: "var(--text-primary)", margin: 0 }}>{scoredSessions.length}</p>
+          </div>
+          <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 16, padding: "14px 18px" }}>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "0 0 4px" }}>Average Score</p>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 700, color: "var(--accent)", margin: 0 }}>{avgScore != null ? `${avgScore}/100` : "—"}</p>
+          </div>
+          <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 16, padding: "14px 18px" }}>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "0 0 4px" }}>Best Score</p>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 700, color: "#3a8f5e", margin: 0 }}>{bestScore != null ? `${bestScore}/100` : "—"}</p>
+          </div>
+        </div>
+      )}
+
+      {sessions.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <div style={{ position: "relative", flex: "1 1 240px", maxWidth: 360 }}>
+            <svg width="14" height="14" fill="none" stroke="var(--text-muted)" strokeWidth="2" viewBox="0 0 24 24" style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }}>
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by role, type, or skill..."
+              aria-label="Search interview history"
+              style={{
+                width: "100%",
+                padding: "9px 14px 9px 36px",
+                borderRadius: 999,
+                border: "1px solid var(--border-strong)",
+                background: "var(--bg-card)",
+                color: "var(--text-primary)",
+                fontSize: 13,
+                outline: "none",
+              }}
+            />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {["all", "technical", "behavioral", "mixed"].map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTypeFilter(t)}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: 999,
+                  border: `1px solid ${typeFilter === t ? "var(--accent)" : "var(--border-strong)"}`,
+                  background: typeFilter === t ? "var(--accent-soft)" : "var(--bg-card)",
+                  color: typeFilter === t ? "var(--accent)" : "var(--text-muted)",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  textTransform: "capitalize",
+                }}
+              >
+                {t === "all" ? "All Types" : t}
+              </button>
+            ))}
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              style={{
+                padding: "7px 12px",
+                borderRadius: 999,
+                border: "1px solid var(--border-strong)",
+                background: "var(--bg-card)",
+                color: "var(--text-primary)",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <option value="all">All Statuses</option>
+              <option value="completed">Completed</option>
+              <option value="in_progress">In Progress</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {historyError && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "10px 14px", borderRadius: 12, background: "rgba(184, 64, 64, 0.08)", border: "1px solid rgba(184, 64, 64, 0.3)", color: "#B84040", fontSize: 13 }}>
+          <span>{historyError}</span>
+          {onClearHistoryError && (
+            <button type="button" onClick={onClearHistoryError} style={{ background: "none", border: "none", color: "#B84040", fontWeight: 700, cursor: "pointer" }}>✕</button>
+          )}
+        </div>
+      )}
+
+      <SessionList
+        sessions={filteredSessions}
+        onViewReport={onViewReport ? (s) => onViewReport(s, "sessions") : undefined}
+        onDownloadReport={onDownloadReport}
+        onDeleteSession={onDeleteSession}
+        loadingSessionId={loadingSessionId}
+        loadingAction={loadingAction}
+        showEmptySearch={sessions.length > 0 && hasActiveFilters && filteredSessions.length === 0}
+        onClearFilters={() => {
+          setSearchQuery("");
+          setTypeFilter("all");
+          setStatusFilter("all");
+        }}
+      />
     </div>
-    <SessionList sessions={sessions} />
-  </div>
-);
+  );
+};
 
 /* ── Profile Tab ── */
 const ProfileTab = ({ userProfile, onEditProfile }) => {
@@ -652,8 +1157,22 @@ const ProfileTab = ({ userProfile, onEditProfile }) => {
 };
 
 /* ── Dashboard Root ── */
-const Dashboard = ({ onLogout, userProfile, onEditProfile, onUploadResume, onStartSession, sessions = [], onNavigate }) => {
-  const [activeTab, setActiveTab] = useState("overview");
+const Dashboard = ({
+  onLogout,
+  userProfile,
+  onEditProfile,
+  onUploadResume,
+  onStartSession,
+  sessions = [],
+  onNavigate,
+  initialTab = "overview",
+  onViewReport,
+  onDownloadReport,
+  onDeleteSession,
+  historyState = {},
+  onClearHistoryError,
+}) => {
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   return (
     <div className="animate-fadeIn" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg-primary)", transition: "background 0.3s ease" }}>
@@ -674,9 +1193,27 @@ const Dashboard = ({ onLogout, userProfile, onEditProfile, onUploadResume, onSta
             onStartSession={onStartSession}
             onEditProfile={onEditProfile}
             onTabChange={setActiveTab}
+            onViewReport={onViewReport}
+            onDownloadReport={onDownloadReport}
+            loadingSessionId={historyState.loadingId}
+            loadingAction={historyState.action}
+            historyError={historyState.error}
+            onClearHistoryError={onClearHistoryError}
           />
         )}
-        {activeTab === "sessions" && <SessionsTab sessions={sessions} />}
+        {activeTab === "sessions" && (
+          <SessionsTab
+            sessions={sessions}
+            onViewReport={onViewReport}
+            onDownloadReport={onDownloadReport}
+            onDeleteSession={onDeleteSession}
+            loadingSessionId={historyState.loadingId}
+            loadingAction={historyState.action}
+            historyError={historyState.error}
+            onClearHistoryError={onClearHistoryError}
+            onStartSession={onStartSession}
+          />
+        )}
         {activeTab === "profile" && <ProfileTab userProfile={userProfile} onEditProfile={onEditProfile} />}
       </main>
     </div>
