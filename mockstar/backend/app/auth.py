@@ -55,11 +55,11 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
         user_id_str: str = payload.get("sub")
         if user_id_str is None:
             raise credentials_exception
-        user_id = uuid.UUID(user_id_str)
-    except (JWTError, ValueError):
+        parsed_user_id = uuid.UUID(str(user_id_str))
+    except (JWTError, ValueError, TypeError):
         raise credentials_exception
-        
-    user = db.query(models.User).filter(models.User.id == user_id).first()
+
+    user = db.query(models.User).filter(models.User.id == parsed_user_id).first()
     if user is None:
         raise credentials_exception
         

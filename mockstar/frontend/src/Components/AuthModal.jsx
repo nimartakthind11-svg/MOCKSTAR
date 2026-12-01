@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { authApi, setToken } from "../utils/api";
+import { authApi, setToken, wakeUpBackend } from "../utils/api";
 import LegalModal from "./LegalModal";
 
 const FEATURES = [
@@ -117,6 +117,7 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onLoginSuccess, onS
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [shake, setShake] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [slowWarning, setSlowWarning] = useState(false);
   const [apiError, setApiError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [legalType, setLegalType] = useState(null);
@@ -132,11 +133,23 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onLoginSuccess, onS
       setPassword("");
       setName("");
       setAgreeTerms(false);
+      setIsLoading(false);
+      setSlowWarning(false);
       setApiError("");
       setPasswordError("");
       setLegalType(null);
+      wakeUpBackend();
     }
   }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlowWarning(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowWarning(true), 5000);
+    return () => clearTimeout(timer);
+  }, [isLoading]);
 
   useEffect(() => {
     if (password.length > MAX_PASSWORD_LENGTH) {
@@ -405,6 +418,11 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onLoginSuccess, onS
                     {apiError && mode === "login" && (
                       <p style={{ color: "#B84040", fontSize: 12, margin: "0 0 4px", fontFamily: "'Inter', sans-serif" }}>{apiError}</p>
                     )}
+                    {isLoading && slowWarning && mode === "login" && (
+                      <p style={{ color: "var(--text-muted)", fontSize: 12, margin: "0 0 4px", fontFamily: "'Inter', sans-serif" }}>
+                        Waking up server — this can take a moment on first visit...
+                      </p>
+                    )}
                     <button type="submit" className="auth-submit" disabled={isLoading}>
                       <span>{isLoading && mode === "login" ? "Processing..." : "Log In"}</span>
                       {isLoading && mode === "login" ? (
@@ -471,6 +489,11 @@ const AuthModal = ({ isOpen, onClose, initialMode = "login", onLoginSuccess, onS
 
                     {apiError && mode === "signup" && (
                       <p style={{ color: "#B84040", fontSize: 12, margin: "0 0 4px", fontFamily: "'Inter', sans-serif" }}>{apiError}</p>
+                    )}
+                    {isLoading && slowWarning && mode === "signup" && (
+                      <p style={{ color: "var(--text-muted)", fontSize: 12, margin: "0 0 4px", fontFamily: "'Inter', sans-serif" }}>
+                        Waking up server — this can take a moment on first visit...
+                      </p>
                     )}
                     <button type="submit" className="auth-submit" disabled={isLoading}>
                       <span>{isLoading && mode === "signup" ? "Processing..." : "Create Account"}</span>
