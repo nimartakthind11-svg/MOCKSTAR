@@ -281,6 +281,11 @@ function AppInner() {
             feedback: aiReport?.feedback || null,
             strengths: aiReport?.strengths || [],
             weaknesses: aiReport?.weaknesses || [],
+            // ML performance tier (null when the AI evaluation failed)
+            mlClassification: aiReport?.ml_classification || null,
+            // Only a real backend report (has a score) allows an on-demand lookup;
+            // after a failed evaluation nothing extra is fetched or shown.
+            sessionId: aiReport && "score" in aiReport ? currentSessionId : null,
           }}
           onBackToDash={() => setCurrentView("dashboard")}
           onRetry={() => setCurrentView("interview-setup")}

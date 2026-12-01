@@ -1,7 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field
 from uuid import UUID
 from datetime import datetime
-from typing import List, Optional, Any
+from typing import Dict, List, Optional, Any
 
 # --- Token & Auth Schemas ---
 class Token(BaseModel):
@@ -102,3 +102,38 @@ class InterviewSessionOut(InterviewSessionBase):
 
     class Config:
         from_attributes = True
+
+
+# --- ML Performance Classification Schemas ---
+class PerformanceKeyFactor(BaseModel):
+    feature: str
+    label: str
+    value: float
+    impact: float  # signed contribution on the 0..1 quality scale (+ toward stronger tiers)
+    effect: str    # answer factors: 'helped' | 'hurt'; setup factors: 'raised' | 'lowered' | 'neutral'
+    description: str
+
+class PerformanceClassificationOut(BaseModel):
+    tier: str  # 'Strong' | 'Competent' | 'Needs Improvement'
+    confidence: Optional[float] = None
+    probabilities: Optional[Dict[str, float]] = None
+    key_factors: List[PerformanceKeyFactor] = []
+    setup_factors: List[PerformanceKeyFactor] = []  # difficulty / type / question count (ML only)
+    quality_breakdown: Optional[Dict[str, Any]] = None  # exact additive explanation (ML only)
+    source: str  # 'model' | 'heuristic'
+    prediction_method: str  # 'machine_learning' | 'rule_based'
+    is_ml_prediction: bool
+    model_version: str
+    training_data: Optional[str] = None  # 'synthetic' | 'sessions' | None (heuristic)
+    disclaimer: str
+    reference_score: Optional[float] = None
+    reference_tier: Optional[str] = None
+    agrees_with_reference: Optional[bool] = None
+    features: Dict[str, float] = {}
+    computed_at: Optional[str] = None
+
+class PerformanceClassifyRequest(BaseModel):
+    transcript: List[ChatMessage] = Field(..., max_length=200)
+    interview_type: Optional[str] = Field(None, max_length=50)
+    difficulty: Optional[str] = Field(None, max_length=50)
+    question_count: Optional[int] = Field(None, ge=1, le=50)
