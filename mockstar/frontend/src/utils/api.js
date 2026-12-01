@@ -132,8 +132,14 @@ export const sessionApi = {
 
   list: () => request("GET", "/sessions"),
 
+  get: (sessionId) =>
+    request("GET", `/sessions/${sessionId}`),
+
   getReport: (sessionId) =>
     request("GET", `/sessions/${sessionId}/report`),
+
+  delete: (sessionId) =>
+    request("DELETE", `/sessions/${sessionId}`),
 };
 
 

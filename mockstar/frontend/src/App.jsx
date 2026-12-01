@@ -1,5 +1,12 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { getToken, clearToken, profileApi, sessionApi, wakeUpBackend } from "./utils/api";
+import {
+  buildFullReport,
+  downloadReportAsHtml,
+  downloadReportAsText,
+  formatSessionSummary,
+  scoreToColor,
+} from "./utils/reportExport";
 import Navbar from "./Components/Navbar";
 import Hero from "./Components/Hero";
 import Landing from "./Components/Landing";
@@ -37,6 +44,9 @@ function AppInner() {
   const [currentSessionIntegrity, setCurrentSessionIntegrity] = useState(100);
   const [currentSessionIntegrityDetail, setCurrentSessionIntegrityDetail] = useState({ tabSwitchCount: 0, pasteCount: 0 });
   const [aiReport, setAiReport] = useState(null);
+  const [selectedHistoryReport, setSelectedHistoryReport] = useState(null);
+  const [dashboardTab, setDashboardTab] = useState("overview");
+  const [historyActionState, setHistoryActionState] = useState({ loadingId: null, action: null, error: null });
   const [sessionStartError, setSessionStartError] = useState(null);
   // Guards against duplicate /submit calls if "End Interview" fires more
   // than once (double-click, stray re-render, etc.) while a submission
@@ -71,13 +81,7 @@ function AppInner() {
       })
       .then((pastSessions) => {
         if (pastSessions && pastSessions.length) {
-          setSessions(pastSessions.map((s) => ({
-            id: s.id,
-            role: s.custom_role || s.interview_type || "Practice Session",
-            date: new Date(s.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
-            score: s.score || 0,
-            scoreColor: (s.score || 0) >= 80 ? "#3a8f5e" : (s.score || 0) >= 60 ? "#b07d2e" : "#D33F3F",
-          })));
+          setSessions(pastSessions.map(formatSessionSummary));
         }
       })
       .catch((err) => {
@@ -118,22 +122,81 @@ function AppInner() {
       })
       .then((pastSessions) => {
         if (pastSessions && pastSessions.length) {
-          setSessions(pastSessions.map((s) => ({
-            id: s.id,
-            role: s.custom_role || s.interview_type || "Practice Session",
-            date: new Date(s.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
-            score: s.score || 0,
-            scoreColor: (s.score || 0) >= 80 ? "#3a8f5e" : (s.score || 0) >= 60 ? "#b07d2e" : "#D33F3F",
-          })));
+          setSessions(pastSessions.map(formatSessionSummary));
         }
       })
       .catch(console.error);
+  };
+
+  const fetchFullSessionReport = async (sessionId) => {
+    const [sessionDetail, reportData] = await Promise.all([
+      sessionApi.get(sessionId),
+      sessionApi.getReport(sessionId),
+    ]);
+    return buildFullReport(sessionDetail, reportData);
+  };
+
+  const handleViewReport = async (session, fromTab = "sessions") => {
+    setHistoryActionState({ loadingId: session.id, action: "view", error: null });
+    try {
+      const fullReport = await fetchFullSessionReport(session.id);
+      setDashboardTab(fromTab);
+      setSelectedHistoryReport(fullReport);
+      setCurrentView("performance-report");
+      setHistoryActionState({ loadingId: null, action: null, error: null });
+    } catch (err) {
+      setHistoryActionState({
+        loadingId: null,
+        action: null,
+        error: err.message || "Could not load session report. Please try again.",
+      });
+    }
+  };
+
+  const handleDownloadReport = async (session, format = "html") => {
+    setHistoryActionState({ loadingId: session.id, action: "download", error: null });
+    try {
+      const fullReport = await fetchFullSessionReport(session.id);
+      if (format === "txt") {
+        downloadReportAsText(fullReport);
+      } else {
+        downloadReportAsHtml(fullReport);
+      }
+      setHistoryActionState({ loadingId: null, action: null, error: null });
+    } catch (err) {
+      setHistoryActionState({
+        loadingId: null,
+        action: null,
+        error: err.message || "Could not download session report. Please try again.",
+      });
+    }
+  };
+
+  const handleDeleteSession = async (session) => {
+    setHistoryActionState({ loadingId: session.id, action: "delete", error: null });
+    try {
+      await sessionApi.delete(session.id);
+      setSessions((prev) => prev.filter((item) => item.id !== session.id));
+      if (selectedHistoryReport?.sessionId === session.id) {
+        setSelectedHistoryReport(null);
+      }
+      setHistoryActionState({ loadingId: null, action: null, error: null });
+    } catch (err) {
+      setHistoryActionState({
+        loadingId: null,
+        action: null,
+        error: err.message || "Could not delete session. Please try again.",
+      });
+    }
   };
 
   const handleLogout = () => {
     clearToken();
     setIsLoggedIn(false);
     setCurrentView("dashboard");
+    setDashboardTab("overview");
+    setSelectedHistoryReport(null);
+    setHistoryActionState({ loadingId: null, action: null, error: null });
     setSignupName("");
     setSessions([]);
     setUserProfile({ username: "", focusDomain: "", coreSkills: "", isBuilt: false });
@@ -254,10 +317,17 @@ function AppInner() {
                 id: currentSessionId || Date.now(),
                 role: interviewConfig?.customRole || interviewConfig?.interviewType || "Practice Session",
                 date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+                interviewType: interviewConfig?.interviewType || "mixed",
+                difficulty: interviewConfig?.difficulty || "medium",
+                questionCount: interviewConfig?.questionCount ?? null,
+                focusAreas: interviewConfig?.focusAreas || [],
+                status: evaluationFailed ? "in_progress" : "completed",
                 score,
-                scoreColor: score >= 80 ? "#3a8f5e" : score >= 60 ? "#b07d2e" : "#D33F3F",
+                hasScore: true,
+                scoreColor: scoreToColor(score),
               };
               setSessions(prev => [newSession, ...prev]);
+              setSelectedHistoryReport(null);
               // Redirect to the report page as soon as submission resolves.
               setCurrentView("performance-report");
             } finally {
@@ -272,30 +342,38 @@ function AppInner() {
     }
 
     if (currentView === "performance-report") {
+      const activeReport = selectedHistoryReport || {
+        score: currentSessionScore,
+        integrity: currentSessionIntegrity,
+        integrityDetail: currentSessionIntegrityDetail,
+        date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+        role: interviewConfig?.customRole || interviewConfig?.interviewType || "Practice Session",
+        type: interviewConfig?.interviewType,
+        difficulty: interviewConfig?.difficulty,
+        questionsCount: interviewConfig?.questionCount,
+        focusAreas: interviewConfig?.focusAreas || [],
+        transcript: interviewTranscript,
+        // AI evaluation data
+        feedback: aiReport?.feedback || null,
+        strengths: aiReport?.strengths || [],
+        weaknesses: aiReport?.weaknesses || [],
+        // ML performance tier (null when the AI evaluation failed)
+        mlClassification: aiReport?.ml_classification || null,
+        // Only a real backend report (has a score) allows an on-demand lookup;
+        // after a failed evaluation nothing extra is fetched or shown.
+        sessionId: aiReport && "score" in aiReport ? currentSessionId : null,
+      };
       return (
         <PerformanceReport
-          report={{
-            score: currentSessionScore,
-            integrity: currentSessionIntegrity,
-            integrityDetail: currentSessionIntegrityDetail,
-            date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
-            role: interviewConfig?.customRole || interviewConfig?.interviewType || "Practice Session",
-            type: interviewConfig?.interviewType,
-            difficulty: interviewConfig?.difficulty,
-            questionsCount: interviewConfig?.questionCount,
-            transcript: interviewTranscript,
-            // AI evaluation data
-            feedback: aiReport?.feedback || null,
-            strengths: aiReport?.strengths || [],
-            weaknesses: aiReport?.weaknesses || [],
-            // ML performance tier (null when the AI evaluation failed)
-            mlClassification: aiReport?.ml_classification || null,
-            // Only a real backend report (has a score) allows an on-demand lookup;
-            // after a failed evaluation nothing extra is fetched or shown.
-            sessionId: aiReport && "score" in aiReport ? currentSessionId : null,
+          report={activeReport}
+          onBackToDash={() => {
+            setSelectedHistoryReport(null);
+            setCurrentView("dashboard");
           }}
-          onBackToDash={() => setCurrentView("dashboard")}
-          onRetry={() => setCurrentView("interview-setup")}
+          onRetry={() => {
+            setSelectedHistoryReport(null);
+            setCurrentView("interview-setup");
+          }}
         />
       );
     }
@@ -313,10 +391,16 @@ function AppInner() {
       <Dashboard
         userProfile={userProfile}
         sessions={sessions}
+        initialTab={dashboardTab}
         onLogout={handleLogout}
         onEditProfile={() => setCurrentView("build-profile")}
         onUploadResume={() => setCurrentView("resume-upload")}
         onStartSession={() => setCurrentView("resume-upload")}
+        onViewReport={handleViewReport}
+        onDownloadReport={handleDownloadReport}
+        onDeleteSession={handleDeleteSession}
+        historyState={historyActionState}
+        onClearHistoryError={() => setHistoryActionState((prev) => ({ ...prev, error: null }))}
         theme={theme}
         onToggleTheme={toggleTheme}
         currentView={currentView}

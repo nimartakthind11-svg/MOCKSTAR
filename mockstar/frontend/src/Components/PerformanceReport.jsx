@@ -1,5 +1,6 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import MLPerformanceInsight from "./MLPerformanceInsight";
+import { downloadReportAsHtml, downloadReportAsText } from "../utils/reportExport";
 
 const injectStyles = () => {
   if (document.getElementById("pr-styles")) return;
@@ -18,18 +19,52 @@ const v = (n) => `var(${n})`;
 
 const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
   injectStyles();
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const downloadMenuRef = useRef(null);
+
   useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  useEffect(() => {
+    if (!downloadMenuOpen) return undefined;
+    const handleClickOutside = (e) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(e.target)) {
+        setDownloadMenuOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setDownloadMenuOpen(false);
+    };
+    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [downloadMenuOpen]);
 
   if (!report) return null;
 
-  const score = report.score || 0;
-  const scoreColor = score >= 80 ? "#3a8f5e" : score >= 60 ? "#C17D2B" : "#B84040";
-  const integrity = report.integrity ?? 100;
-  const integrityColor = integrity >= 90 ? "#3a8f5e" : integrity >= 70 ? "#C17D2B" : "#B84040";
+  const hasScore = report.score != null;
+  const score = hasScore ? report.score : 0;
+  const scoreColor = !hasScore ? v("--text-muted") : score >= 80 ? "#3a8f5e" : score >= 60 ? "#C17D2B" : "#B84040";
+  const hasIntegrity = typeof report.integrity === "number";
+  const integrity = hasIntegrity ? report.integrity : null;
+  const integrityColor = !hasIntegrity ? v("--text-muted") : integrity >= 90 ? "#3a8f5e" : integrity >= 70 ? "#C17D2B" : "#B84040";
   const integrityDetail = report.integrityDetail ?? { tabSwitchCount: 0, pasteCount: 0 };
   const radius = 45;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (score / 100) * circumference;
+
+  const hasEvaluation = Boolean(
+    report.feedback ||
+    (report.strengths && report.strengths.length > 0) ||
+    (report.weaknesses && report.weaknesses.length > 0)
+  );
+  const candidatePairs = Array.isArray(report.transcript)
+    ? report.transcript
+        .map((msg, idx) => (msg?.role === "candidate" ? { msg, questionMsg: report.transcript[idx - 1] } : null))
+        .filter(Boolean)
+    : [];
 
   return (
     <div style={{ minHeight: "100vh", background: v("--bg-primary"), display: "flex", flexDirection: "column" }}>
@@ -72,20 +107,83 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
             </div>
 
             {/* Actions */}
-            <div className="no-print" style={{ display: "flex", gap: 12 }}>
-              <button
-                onClick={() => window.print()}
-                style={{
-                  display: "flex", alignItems: "center", gap: 8, padding: "10px 20px",
-                  background: "transparent", color: v("--text-primary"), border: `1.5px solid ${v("--border-strong")}`, borderRadius: 999,
-                  fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s"
-                }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = v("--accent"); e.currentTarget.style.color = v("--accent"); }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = v("--border-strong"); e.currentTarget.style.color = v("--text-primary"); }}
-              >
-                <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                Print Report
-              </button>
+            <div className="no-print" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <div ref={downloadMenuRef} style={{ position: "relative" }}>
+                <button
+                  type="button"
+                  onClick={() => setDownloadMenuOpen((open) => !open)}
+                  aria-expanded={downloadMenuOpen}
+                  aria-haspopup="menu"
+                  style={{
+                    display: "flex", alignItems: "center", gap: 8, padding: "10px 20px",
+                    background: "transparent", color: v("--text-primary"), border: `1.5px solid ${v("--border-strong")}`, borderRadius: 999,
+                    fontFamily: "'Inter', sans-serif", fontSize: "0.85rem", fontWeight: 600, cursor: "pointer", transition: "all 0.2s"
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = v("--accent"); e.currentTarget.style.color = v("--accent"); }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = v("--border-strong"); e.currentTarget.style.color = v("--text-primary"); }}
+                >
+                  <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Download Report
+                  <svg width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                {downloadMenuOpen && (
+                  <div
+                    role="menu"
+                    style={{
+                      position: "absolute", right: 0, top: "calc(100% + 8px)", minWidth: 210, zIndex: 50,
+                      background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 14,
+                      boxShadow: v("--shadow-lg"), padding: 6, display: "flex", flexDirection: "column", gap: 2
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { downloadReportAsHtml(report); setDownloadMenuOpen(false); }}
+                      style={{
+                        display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
+                        padding: "9px 12px", borderRadius: 9, border: "none", background: "transparent",
+                        color: v("--text-primary"), fontSize: "0.85rem", fontWeight: 500, cursor: "pointer", textAlign: "left"
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.background = v("--bg-subtle"); }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                    >
+                      <span>Download HTML</span>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted") }}>.html</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { downloadReportAsText(report); setDownloadMenuOpen(false); }}
+                      style={{
+                        display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
+                        padding: "9px 12px", borderRadius: 9, border: "none", background: "transparent",
+                        color: v("--text-primary"), fontSize: "0.85rem", fontWeight: 500, cursor: "pointer", textAlign: "left"
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.background = v("--bg-subtle"); }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                    >
+                      <span>Download Text</span>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted") }}>.txt</span>
+                    </button>
+                    <div style={{ height: 1, background: v("--border"), margin: "4px 6px" }} />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setDownloadMenuOpen(false); window.print(); }}
+                      style={{
+                        display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%",
+                        padding: "9px 12px", borderRadius: 9, border: "none", background: "transparent",
+                        color: v("--text-primary"), fontSize: "0.85rem", fontWeight: 500, cursor: "pointer", textAlign: "left"
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.background = v("--bg-subtle"); }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
+                    >
+                      <span>Print / Save as PDF</span>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted") }}>PDF</span>
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={onRetry}
                 style={{
@@ -110,52 +208,60 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
               <div style={{ position: "relative", width: 140, height: 140, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <svg width="140" height="140" viewBox="0 0 100 100" style={{ transform: "rotate(-90deg)" }}>
                   <circle cx="50" cy="50" r={radius} fill="none" stroke={v("--border")} strokeWidth="6" />
-                  <circle
-                    className="pr-ring"
-                    cx="50"
-                    cy="50"
-                    r={radius}
-                    fill="none"
-                    stroke={scoreColor}
-                    strokeWidth="6"
-                    strokeDasharray={circumference}
-                    style={{ "--offset": offset, strokeLinecap: "round" }}
-                  />
+                  {hasScore && (
+                    <circle
+                      className="pr-ring"
+                      cx="50"
+                      cy="50"
+                      r={radius}
+                      fill="none"
+                      stroke={scoreColor}
+                      strokeWidth="6"
+                      strokeDasharray={circumference}
+                      style={{ "--offset": offset, strokeLinecap: "round" }}
+                    />
+                  )}
                 </svg>
                 <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                  <span style={{ fontFamily: "'Fraunces', serif", fontSize: "2.8rem", fontWeight: 600, color: scoreColor, lineHeight: 1 }}>{score}</span>
+                  <span style={{ fontFamily: "'Fraunces', serif", fontSize: "2.8rem", fontWeight: 600, color: scoreColor, lineHeight: 1 }}>{hasScore ? score : "—"}</span>
                   <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em" }}>Score</span>
                 </div>
               </div>
               <p style={{ marginTop: 24, fontSize: "1rem", fontWeight: 600, color: v("--text-primary"), textAlign: "center" }}>
-                {score >= 80 ? "Excellent performance!" : score >= 60 ? "Good effort, keep practicing." : "Needs improvement."}
+                {!hasScore
+                  ? "Session not yet evaluated."
+                  : score >= 80
+                  ? "Excellent performance!"
+                  : score >= 60
+                  ? "Good effort, keep practicing."
+                  : "Needs improvement."}
               </p>
             </div>
 
             {/* Details Card */}
-            <div className="pr-fade-up print-clean" style={{ animationDelay: "0.15s", background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 24, padding: 32, display: "flex", flexDirection: "column", justifyContent: "center", gap: 24, boxShadow: v("--shadow-sm") }}>
+            <div className="pr-fade-up print-clean" style={{ animationDelay: "0.15s", background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 24, padding: 32, display: "flex", flexDirection: "column", justifyContent: "center", gap: 20, boxShadow: v("--shadow-sm") }}>
               <div>
                 <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px" }}>Interview Type</p>
-                <p style={{ fontSize: "1.1rem", fontWeight: 600, color: v("--text-primary"), margin: 0, textTransform: "capitalize" }}>{report.type}</p>
+                <p style={{ fontSize: "1.1rem", fontWeight: 600, color: v("--text-primary"), margin: 0, textTransform: "capitalize" }}>{report.type || "—"}</p>
               </div>
               <div style={{ height: 1, background: v("--border") }} />
               <div>
                 <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px" }}>Difficulty</p>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", background: v("--accent-soft"), borderRadius: 999 }}>
                   <span style={{ width: 8, height: 8, borderRadius: "50%", background: v("--accent") }} />
-                  <span style={{ fontSize: "0.85rem", fontWeight: 600, color: v("--accent"), textTransform: "capitalize" }}>{report.difficulty}</span>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600, color: v("--accent"), textTransform: "capitalize" }}>{report.difficulty || "—"}</span>
                 </div>
               </div>
               <div style={{ height: 1, background: v("--border") }} />
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 16 }}>
                 <div>
                   <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px" }}>Questions</p>
-                  <p style={{ fontSize: "1.1rem", fontWeight: 600, color: v("--text-primary"), margin: 0 }}>{report.questionsCount}</p>
+                  <p style={{ fontSize: "1.1rem", fontWeight: 600, color: v("--text-primary"), margin: 0 }}>{report.questionsCount ?? "—"}</p>
                 </div>
                 <div>
                   <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px" }}>Integrity</p>
-                  <p style={{ fontSize: "1.1rem", fontWeight: 600, color: integrityColor, margin: 0 }}>{integrity}%</p>
-                  {(integrityDetail.tabSwitchCount > 0 || integrityDetail.pasteCount > 0) && (
+                  <p style={{ fontSize: "1.1rem", fontWeight: 600, color: integrityColor, margin: 0 }}>{hasIntegrity ? `${integrity}%` : "Not recorded"}</p>
+                  {hasIntegrity && (integrityDetail.tabSwitchCount > 0 || integrityDetail.pasteCount > 0) && (
                     <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.65rem", color: v("--text-faint"), margin: "4px 0 0" }}>
                       {integrityDetail.tabSwitchCount > 0 && `${integrityDetail.tabSwitchCount} tab switch${integrityDetail.tabSwitchCount === 1 ? "" : "es"}`}
                       {integrityDetail.tabSwitchCount > 0 && integrityDetail.pasteCount > 0 && " · "}
@@ -164,9 +270,77 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
                   )}
                 </div>
               </div>
+              {report.focusAreas && report.focusAreas.length > 0 && (
+                <>
+                  <div style={{ height: 1, background: v("--border") }} />
+                  <div>
+                    <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 8px" }}>Focus Areas</p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {report.focusAreas.map((area) => (
+                        <span
+                          key={area}
+                          style={{
+                            fontSize: "0.78rem",
+                            padding: "4px 10px",
+                            borderRadius: 999,
+                            background: "var(--bg-subtle)",
+                            color: "var(--text-secondary)",
+                            border: "1px solid var(--border)",
+                          }}
+                        >
+                          {area}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
           </div>
+
+          {/* AI Evaluation Feedback */}
+          {hasEvaluation && (
+            <section className="pr-fade-up print-clean" style={{ animationDelay: "0.17s", background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 24, padding: "clamp(20px, 4vw, 32px)", boxShadow: v("--shadow-sm"), display: "flex", flexDirection: "column", gap: 20 }}>
+              <div>
+                <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--accent"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px", fontWeight: 700 }}>AI Evaluation</p>
+                <h2 style={{ fontFamily: "'Fraunces', serif", fontSize: "1.4rem", fontWeight: 600, color: v("--text-primary"), margin: 0, letterSpacing: "-0.01em" }}>
+                  Feedback &amp; Takeaways
+                </h2>
+              </div>
+
+              {report.feedback && (
+                <p style={{ margin: 0, fontSize: "0.98rem", color: v("--text-secondary"), lineHeight: 1.65 }}>
+                  {report.feedback}
+                </p>
+              )}
+
+              {(report.strengths?.length > 0 || report.weaknesses?.length > 0) && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
+                  {report.strengths?.length > 0 && (
+                    <div style={{ background: v("--bg-subtle"), border: `1px solid ${v("--border")}`, borderRadius: 16, padding: 18 }}>
+                      <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: "#3a8f5e", textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 10px", fontWeight: 700 }}>Strengths</p>
+                      <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, color: v("--text-primary"), fontSize: "0.9rem", lineHeight: 1.55 }}>
+                        {report.strengths.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {report.weaknesses?.length > 0 && (
+                    <div style={{ background: v("--bg-subtle"), border: `1px solid ${v("--border")}`, borderRadius: 16, padding: 18 }}>
+                      <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: "#C17D2B", textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 10px", fontWeight: 700 }}>Areas for Improvement</p>
+                      <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, color: v("--text-primary"), fontSize: "0.9rem", lineHeight: 1.55 }}>
+                        {report.weaknesses.map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* ML performance tier (supplementary; renders nothing if unavailable) */}
           <MLPerformanceInsight classification={report.mlClassification} sessionId={report.sessionId} />
@@ -178,27 +352,30 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
               <div style={{ flex: 1, height: 1, background: v("--border") }} />
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-              {report.transcript && report.transcript.filter(m => m.role === "candidate").map((msg, i) => {
-                const questionMsg = report.transcript[report.transcript.indexOf(msg) - 1];
-                return (
+            {candidatePairs.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                {candidatePairs.map(({ msg, questionMsg }, i) => (
                   <div key={i} className="print-clean" style={{ background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 20, padding: 28, boxShadow: v("--shadow-xs") }}>
                     {/* Q */}
                     <div style={{ display: "flex", gap: 16, marginBottom: 20 }}>
                       <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg, var(--accent), var(--accent-light))", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#fff", fontFamily: "'Fraunces', serif", fontWeight: 600 }}>Q</div>
                       <div>
                         <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), margin: "0 0 6px", textTransform: "uppercase", letterSpacing: "0.1em" }}>Interviewer</p>
-                        <p style={{ fontSize: "1rem", color: v("--text-primary"), margin: 0, lineHeight: 1.6, fontWeight: 500 }}>{questionMsg?.text}</p>
+                        <p style={{ fontSize: "1rem", color: v("--text-primary"), margin: 0, lineHeight: 1.6, fontWeight: 500 }}>{questionMsg?.text || `Question ${i + 1}`}</p>
                       </div>
                     </div>
                     <div style={{ marginLeft: 16, borderLeft: `2px solid ${v("--border")}`, paddingLeft: 24 }}>
                       <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--accent"), margin: "0 0 6px", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700 }}>Your Answer</p>
-                      <p style={{ fontSize: "0.95rem", color: v("--text-muted"), margin: 0, lineHeight: 1.6 }}>{msg.text}</p>
+                      <p style={{ fontSize: "0.95rem", color: v("--text-muted"), margin: 0, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{msg.text}</p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="print-clean" style={{ background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 20, padding: 28, color: v("--text-muted"), fontSize: "0.95rem" }}>
+                No transcript responses were recorded for this session.
+              </div>
+            )}
           </div>
 
         </div>

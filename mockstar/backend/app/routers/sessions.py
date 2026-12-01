@@ -294,6 +294,29 @@ def get_session_report(
     }
 
 
+@router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_session(
+    session_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Deletes one of the authenticated user's past interview sessions."""
+    session = db.query(models.InterviewSession).filter(
+        models.InterviewSession.id == session_id,
+        models.InterviewSession.user_id == current_user.id
+    ).first()
+
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Interview session not found."
+        )
+
+    db.delete(session)
+    db.commit()
+    return None
+
+
 def _current_ml_classification(transcript) -> Optional[Dict[str, Any]]:
     stored = transcript.get("ml_classification") if isinstance(transcript, dict) else None
     if isinstance(stored, dict) and stored.get("model_version") == performance_classifier.version:
