@@ -10,6 +10,7 @@ import ResumeUpload from "./Components/ResumeUpload";
 import InterviewSetup from "./Components/InterviewSetup";
 import InterviewSession from "./Components/InterviewSession";
 import PerformanceReport from "./Components/PerformanceReport";
+import ContactPage from "./Components/ContactPage";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 
 function AppInner() {
@@ -27,6 +28,7 @@ function AppInner() {
   });
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("login");
+  const [showContact, setShowContact] = useState(false);
   const [interviewConfig, setInterviewConfig] = useState(null);
   const [interviewTranscript, setInterviewTranscript] = useState(null);
   const [sessions, setSessions] = useState([]);
@@ -111,6 +113,7 @@ function AppInner() {
           isBuilt: profile.is_built || false,
         });
         setIsLoggedIn(true);
+        setShowContact(false);
         return sessionApi.list();
       })
       .then((pastSessions) => {
@@ -297,6 +300,15 @@ function AppInner() {
       );
     }
 
+    if (currentView === "contact") {
+      return (
+        <ContactPage
+          onBack={() => setCurrentView("dashboard")}
+          isLoggedIn={true}
+        />
+      );
+    }
+
     return (
       <Dashboard
         userProfile={userProfile}
@@ -313,14 +325,33 @@ function AppInner() {
     );
   }
 
+  if (showContact) {
+    return (
+      <>
+        <ContactPage
+          onBack={() => setShowContact(false)}
+          isLoggedIn={false}
+          onAuthClick={openAuth}
+        />
+        <AuthModal
+          isOpen={isAuthOpen}
+          onClose={() => setIsAuthOpen(false)}
+          initialMode={authMode}
+          onSignupSuccess={handleSignupSuccess}
+          onLoginSuccess={handleLoginSuccess}
+        />
+      </>
+    );
+  }
+
   return (
     <main
       className="min-h-screen flex flex-col relative"
       style={{ background: "var(--bg-primary)" }}
     >
-      <Navbar onAuthClick={openAuth} onToggleTheme={toggleTheme} theme={theme} />
+      <Navbar onAuthClick={openAuth} onContactClick={() => setShowContact(true)} onToggleTheme={toggleTheme} theme={theme} />
       <Hero onStartPractice={() => openAuth("signup")} />
-      <Landing onStartPractice={() => openAuth("signup")} />
+      <Landing onStartPractice={() => openAuth("signup")} onContactClick={() => setShowContact(true)} />
 
       <AuthModal
         isOpen={isAuthOpen}

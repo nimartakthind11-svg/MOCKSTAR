@@ -1,7 +1,18 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from uuid import UUID
 from datetime import datetime
 from typing import Dict, List, Optional, Any
+
+# Allowed feedback categories — single source of truth used by both
+# the schema validator and the frontend dropdown.
+FEEDBACK_CATEGORIES = [
+    "General Feedback",
+    "Interview Experience",
+    "Technical Issue",
+    "Feature Request",
+    "UI/UX Suggestion",
+    "Other",
+]
 
 # --- Token & Auth Schemas ---
 class Token(BaseModel):
@@ -103,6 +114,43 @@ class InterviewSessionOut(InterviewSessionBase):
     class Config:
         from_attributes = True
 
+
+
+# --- Feedback Schemas ---
+class FeedbackCreate(BaseModel):
+    rating: int = Field(..., ge=1, le=5, description="Star rating between 1 and 5")
+    category: str = Field(..., min_length=1, max_length=100)
+    message: str = Field(..., min_length=10, max_length=2000)
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str) -> str:
+        cleaned = v.strip()
+        if cleaned not in FEEDBACK_CATEGORIES:
+            raise ValueError(f"Invalid category. Must be one of: {', '.join(FEEDBACK_CATEGORIES)}")
+        return cleaned
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 10:
+            raise ValueError("Feedback message must be at least 10 characters long.")
+        if len(cleaned) > 2000:
+            raise ValueError("Feedback message cannot exceed 2000 characters.")
+        return cleaned
+
+
+class FeedbackOut(BaseModel):
+    id: UUID
+    user_id: Optional[UUID] = None
+    rating: int
+    category: str
+    message: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 # --- ML Performance Classification Schemas ---
 class PerformanceKeyFactor(BaseModel):

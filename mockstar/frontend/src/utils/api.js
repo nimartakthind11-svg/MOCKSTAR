@@ -136,6 +136,13 @@ export const sessionApi = {
     request("GET", `/sessions/${sessionId}/report`),
 };
 
+
+// --- Feedback ---
+export const feedbackApi = {
+  submit: ({ rating, category, message }) =>
+    request("POST", "/feedback", { rating, category, message }),
+};
+
 // --- ML Performance Classification ---
 export const performanceApi = {
   // Stored tier for a completed session (computed on demand for older sessions).
@@ -152,3 +159,4 @@ export const performanceApi = {
 
   modelInfo: () => request("GET", "/performance/model-info"),
 };
+

@@ -7,7 +7,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from sqlalchemy import text
 from app.database import engine, Base
-from app.routers import auth, profile, resumes, sessions, performance
+from app.routers import auth, profile, resumes, sessions, feedback, performance
 from app import models
 from app.config import settings
 
@@ -93,6 +93,7 @@ app.include_router(auth.router)
 app.include_router(profile.router)
 app.include_router(resumes.router)
 app.include_router(sessions.router)
+app.include_router(feedback.router)
 app.include_router(performance.router)
 
 @app.get("/")

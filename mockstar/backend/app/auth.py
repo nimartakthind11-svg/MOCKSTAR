@@ -1,6 +1,6 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-import uuid
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
@@ -52,10 +52,10 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
 
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        user_id_str: str = payload.get("sub")
+        if user_id_str is None:
             raise credentials_exception
-        parsed_user_id = uuid.UUID(str(user_id))
+        parsed_user_id = uuid.UUID(str(user_id_str))
     except (JWTError, ValueError, TypeError):
         raise credentials_exception
 
@@ -64,3 +64,27 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
         raise credentials_exception
         
     return user
+
+
+def get_current_user_optional(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> Optional[models.User]:
+    """
+    Optional authentication dependency for endpoints that support both
+    authenticated and guest requests (e.g., feedback submission).
+    Returns the User if a valid Bearer JWT is provided, or None otherwise.
+    """
+    if not token:
+        return None
+
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        user_id_str: str = payload.get("sub")
+        if user_id_str is None:
+            return None
+        user_id = uuid.UUID(user_id_str)
+    except (JWTError, ValueError):
+        return None
+
+    return db.query(models.User).filter(models.User.id == user_id).first()

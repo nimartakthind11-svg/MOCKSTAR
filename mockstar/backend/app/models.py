@@ -16,6 +16,7 @@ class User(Base):
     profile = relationship("Profile", back_populates="user", uselist=False, cascade="all, delete-orphan")
     resumes = relationship("Resume", back_populates="user", cascade="all, delete-orphan")
     sessions = relationship("InterviewSession", back_populates="user", cascade="all, delete-orphan")
+    feedback = relationship("Feedback", back_populates="user")
 
 
 class Profile(Base):
@@ -71,3 +72,19 @@ class InterviewSession(Base):
 
     # Relationships
     user = relationship("User", back_populates="sessions")
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # user_id is nullable — allows both authenticated and guest submissions.
+    # If the user is logged in their ID is recorded; if not, it stays NULL.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    rating = Column(Integer, nullable=False)                   # 1–5 stars
+    category = Column(String(100), nullable=False)             # dropdown value
+    message = Column(Text, nullable=False)                     # free-text body
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    # Relationships
+    user = relationship("User", back_populates="feedback")
