@@ -94,8 +94,19 @@ class InterviewSessionBase(BaseModel):
     difficulty: str # 'easy', 'medium', 'hard'
     question_count: int = Field(5, ge=1, le=10)
     focus_areas: Optional[List[str]] = None
-    # Reserved for future role-specific interview generation (e.g., Data Scientist, Backend Developer)
     custom_role: Optional[str] = None
+
+    @field_validator("custom_role")
+    @classmethod
+    def validate_custom_role(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if len(cleaned) > 100:
+            raise ValueError("Target role cannot exceed 100 characters.")
+        return cleaned
 
 
 class InterviewSessionCreate(InterviewSessionBase):
