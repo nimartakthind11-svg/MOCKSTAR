@@ -166,3 +166,36 @@ export const performanceApi = {
   modelInfo: () => request("GET", "/performance/model-info"),
 };
 
+// --- Coding & SQL Workspace ---
+export const codingApi = {
+  getLanguages: () => request("GET", "/coding/languages"),
+
+  getChallenges: ({ difficulty, problemType, count } = {}) => {
+    const params = new URLSearchParams();
+    if (difficulty) params.set("difficulty", difficulty);
+    if (problemType) params.set("problem_type", problemType);
+    if (count) params.set("count", String(count));
+    const qs = params.toString();
+    return request("GET", `/coding/challenges${qs ? `?${qs}` : ""}`);
+  },
+
+  execute: ({ challengeId, language, code, stdin = "", mode = "run" }) =>
+    request("POST", "/coding/execute", {
+      challenge_id: challengeId || null,
+      language,
+      code,
+      stdin,
+      mode,
+    }),
+
+  submitChallenge: ({ sessionId, challengeId, language, code, samplePassed, sampleTotal }) =>
+    request("POST", "/coding/submit", {
+      session_id: sessionId || null,
+      challenge_id: challengeId,
+      language,
+      code,
+      sample_passed: samplePassed ?? null,
+      sample_total: sampleTotal ?? null,
+    }),
+};
+

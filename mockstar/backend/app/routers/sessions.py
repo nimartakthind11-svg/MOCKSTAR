@@ -4,6 +4,11 @@ from typing import List, Dict, Any, Optional
 from uuid import UUID
 from app.database import get_db
 from app import models, schemas, auth
+from app.services.coding_bank import (
+    get_challenge_by_id,
+    select_coding_challenges,
+    serialize_challenge_for_client,
+)
 from app.services.gemini import gemini_service
 from app.ml.performance.classifier import classify_safely, performance_classifier
 
@@ -19,8 +24,9 @@ def start_session(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     """
-    Starts a new interview session. Fetches candidate details, calls Gemini to
-    generate customized questions, and saves the session skeleton in the database.
+    Starts a new interview session. Fetches candidate details, generates
+    customized questions (or selects coding/SQL problems for 'coding' sessions),
+    and saves the session skeleton in the database.
     """
     # Fetch user resume (if any) to contextualize questions
     latest_resume = db.query(models.Resume).filter(models.Resume.user_id == current_user.id).order_by(models.Resume.uploaded_at.desc()).first()
@@ -30,20 +36,50 @@ def start_session(
     profile = db.query(models.Profile).filter(models.Profile.user_id == current_user.id).first()
     focus_domain = profile.focus_domain if profile else "Software Engineering"
 
-    try:
-        # Generate questions using Gemini Service
-        questions = gemini_service.generate_questions(
-            interview_type=config.interview_type,
+    is_coding = (config.interview_type or "").strip().lower() == "coding"
+    coding_challenges: List[Dict[str, Any]] = []
+
+    if is_coding:
+        recent_sessions = (
+            db.query(models.InterviewSession)
+            .filter(
+                models.InterviewSession.user_id == current_user.id,
+                models.InterviewSession.interview_type == "coding",
+            )
+            .order_by(models.InterviewSession.created_at.desc())
+            .limit(10)
+            .all()
+        )
+        recent_challenge_ids: List[str] = []
+        for past in recent_sessions:
+            if isinstance(past.transcript, dict):
+                recent_challenge_ids.extend(past.transcript.get("challenge_ids") or [])
+
+        coding_challenges = select_coding_challenges(
             difficulty=config.difficulty,
-            focus_areas=config.focus_areas,
             question_count=config.question_count,
-            resume_text=resume_text
+            focus_areas=config.focus_areas,
+            exclude_ids=recent_challenge_ids,
         )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Gemini API Error: {str(e)}"
-        )
+        questions = [
+            f"{idx + 1}. {ch['title']} ({ch['problem_type'].upper()} · {ch['difficulty'].capitalize()}): {ch['description']}"
+            for idx, ch in enumerate(coding_challenges)
+        ]
+    else:
+        try:
+            # Generate questions using Gemini Service
+            questions = gemini_service.generate_questions(
+                interview_type=config.interview_type,
+                difficulty=config.difficulty,
+                focus_areas=config.focus_areas,
+                question_count=config.question_count,
+                resume_text=resume_text
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Gemini API Error: {str(e)}"
+            )
 
     if not questions:
         raise HTTPException(
@@ -52,25 +88,35 @@ def start_session(
         )
 
     # Save initial interview session in database
+    initial_transcript = (
+        {"challenge_ids": [ch["id"] for ch in coding_challenges], "coding_submissions": {}}
+        if is_coding
+        else None
+    )
     db_session = models.InterviewSession(
         user_id=current_user.id,
         interview_type=config.interview_type,
         custom_role=config.custom_role,
         difficulty=config.difficulty,
-        question_count=config.question_count,
+        question_count=len(coding_challenges) if is_coding else config.question_count,
         focus_areas=config.focus_areas,
         score=None,
-        transcript=None,
+        transcript=initial_transcript,
         status="in_progress"
     )
     db.add(db_session)
     db.commit()
     db.refresh(db_session)
 
-    return {
+    response_payload: Dict[str, Any] = {
         "session_id": db_session.id,
-        "questions": questions
+        "questions": questions,
     }
+    if is_coding:
+        response_payload["challenges"] = [
+            serialize_challenge_for_client(ch) for ch in coding_challenges
+        ]
+    return response_payload
 
 
 @router.post("/{session_id}/submit", response_model=schemas.InterviewSessionOut)
@@ -138,15 +184,47 @@ def submit_session(
 
     # Convert Pydantic chat objects to dictionaries for evaluation
     transcript_dicts = [msg.model_dump() for msg in transcript]
+    prior_transcript = dict(session.transcript) if isinstance(session.transcript, dict) else {}
 
     # Fetch user profile to feed domain context to evaluation
     profile = db.query(models.Profile).filter(models.Profile.user_id == current_user.id).first()
     focus_domain = profile.focus_domain if profile else "Software Engineering"
 
+    eval_transcript = list(transcript_dicts)
+    if (session.interview_type or "").strip().lower() == "coding":
+        challenge_ids = prior_transcript.get("challenge_ids") or []
+        coding_subs = prior_transcript.get("coding_submissions") or {}
+        ref_notes = []
+        for cid in challenge_ids:
+            ch = get_challenge_by_id(cid)
+            if not ch:
+                continue
+            sub = coding_subs.get(cid) or {}
+            lang = sub.get("language") or (ch.get("supported_languages") or ["python"])[0]
+            ref_sol = (ch.get("reference_solutions") or {}).get(lang) or next(
+                iter((ch.get("reference_solutions") or {}).values()), ""
+            )
+            hidden_info = ""
+            if sub.get("hidden_total"):
+                if sub.get("hidden_passed") is not None:
+                    hidden_info = f" | Hidden tests: {sub['hidden_passed']}/{sub['hidden_total']} passed"
+                else:
+                    hidden_info = f" | Hidden tests pending AI/reference review ({sub['hidden_total']} cases)"
+            if ref_sol:
+                ref_notes.append(
+                    f"[Backend Reference Rubric for {ch['title']} ({lang}){hidden_info}]\n{ref_sol}"
+                )
+        if ref_notes:
+            eval_transcript.append({
+                "role": "interviewer",
+                "text": "Server-only evaluation rubric (do not echo verbatim):\n\n" + "\n\n".join(ref_notes),
+                "time": "",
+            })
+
     try:
         # Run AI evaluation
         evaluation = gemini_service.evaluate_interview(
-            transcript=transcript_dicts,
+            transcript=eval_transcript,
             focus_domain=focus_domain
         )
 
@@ -174,6 +252,10 @@ def submit_session(
                 "weaknesses": evaluation["weaknesses"]
             }
         }
+        if "challenge_ids" in prior_transcript:
+            stored_transcript["challenge_ids"] = prior_transcript["challenge_ids"]
+        if "coding_submissions" in prior_transcript:
+            stored_transcript["coding_submissions"] = prior_transcript["coding_submissions"]
         if ml_classification is not None:
             stored_transcript["ml_classification"] = ml_classification
         session.transcript = stored_transcript
@@ -280,6 +362,11 @@ def get_session_report(
         )
         
     evaluation = session.transcript.get("evaluation", {}) if session.transcript else {}
+    coding_summary = (
+        _build_coding_report_summary(session.transcript)
+        if (session.interview_type or "").strip().lower() == "coding"
+        else None
+    )
     return {
         "score": session.score,
         "role": session.custom_role or session.interview_type,
@@ -290,7 +377,8 @@ def get_session_report(
         # Additive key. None for sessions classified before this feature existed or
         # by an older model version; GET /api/sessions/{id}/classification
         # computes (and caches) a current result for those on demand.
-        "ml_classification": _current_ml_classification(session.transcript)
+        "ml_classification": _current_ml_classification(session.transcript),
+        "coding_summary": coding_summary,
     }
 
 
@@ -322,3 +410,33 @@ def _current_ml_classification(transcript) -> Optional[Dict[str, Any]]:
     if isinstance(stored, dict) and stored.get("model_version") == performance_classifier.version:
         return stored
     return None
+
+
+def _build_coding_report_summary(transcript) -> Optional[List[Dict[str, Any]]]:
+    if not isinstance(transcript, dict):
+        return None
+    challenge_ids = transcript.get("challenge_ids") or []
+    submissions = transcript.get("coding_submissions") or {}
+    if not challenge_ids and not submissions:
+        return None
+
+    ordered_ids = list(challenge_ids) + [cid for cid in submissions if cid not in challenge_ids]
+    summary: List[Dict[str, Any]] = []
+    for cid in ordered_ids:
+        ch = get_challenge_by_id(cid)
+        sub = submissions.get(cid) or {}
+        summary.append({
+            "challenge_id": cid,
+            "title": ch["title"] if ch else cid,
+            "problem_type": ch["problem_type"] if ch else "programming",
+            "difficulty": ch["difficulty"] if ch else "medium",
+            "category": ch.get("category") if ch else None,
+            "language": sub.get("language"),
+            "status": sub.get("status", "not_submitted"),
+            "sample_passed": sub.get("sample_passed"),
+            "sample_total": sub.get("sample_total"),
+            "hidden_passed": sub.get("hidden_passed"),
+            "hidden_total": sub.get("hidden_total"),
+            "hidden_evaluation_mode": sub.get("hidden_evaluation_mode"),
+        })
+    return summary

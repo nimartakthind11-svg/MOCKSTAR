@@ -90,7 +90,7 @@ class ChatMessage(BaseModel):
     time: str
 
 class InterviewSessionBase(BaseModel):
-    interview_type: str # 'technical', 'behavioral', 'mixed'
+    interview_type: str # 'technical', 'behavioral', 'mixed', 'coding'
     difficulty: str # 'easy', 'medium', 'hard'
     question_count: int = Field(5, ge=1, le=10)
     focus_areas: Optional[List[str]] = None
@@ -185,3 +185,56 @@ class PerformanceClassifyRequest(BaseModel):
     interview_type: Optional[str] = Field(None, max_length=50)
     difficulty: Optional[str] = Field(None, max_length=50)
     question_count: Optional[int] = Field(None, ge=1, le=50)
+
+
+# --- Integrated Coding & SQL Schemas ---
+class CodeExecuteRequest(BaseModel):
+    challenge_id: Optional[str] = Field(None, max_length=100)
+    language: str = Field(..., min_length=1, max_length=32)
+    code: str = Field(..., min_length=1, max_length=65536)
+    stdin: str = Field("", max_length=16384)
+    mode: str = Field("run", pattern="^(run|test)$")
+
+
+class TestCaseResultOut(BaseModel):
+    id: str
+    label: str
+    passed: bool
+    input_display: str
+    expected_display: str
+    actual_display: str = ""
+    error: Optional[str] = None
+    is_sample: bool = False
+
+
+class CodeExecuteResponse(BaseModel):
+    status: str
+    language: str
+    stdout: str = ""
+    stderr: str = ""
+    exit_code: Optional[int] = None
+    execution_time_ms: int = 0
+    sandbox_configured: bool = False
+    message: Optional[str] = None
+    test_results: List[TestCaseResultOut] = []
+
+
+class CodingChallengeSubmitRequest(BaseModel):
+    session_id: Optional[UUID] = None
+    challenge_id: str = Field(..., min_length=1, max_length=100)
+    language: str = Field(..., min_length=1, max_length=32)
+    code: str = Field(..., min_length=1, max_length=65536)
+    sample_passed: Optional[int] = Field(None, ge=0)
+    sample_total: Optional[int] = Field(None, ge=0)
+
+
+class CodingChallengeSubmitResponse(BaseModel):
+    status: str
+    challenge_id: str
+    language: str
+    sandbox_configured: bool = False
+    hidden_evaluation_mode: str  # 'external_sandbox' | 'ai_and_reference_review'
+    sample_results: List[TestCaseResultOut] = []
+    hidden_passed: Optional[int] = None
+    hidden_total: int = 0
+    message: Optional[str] = None

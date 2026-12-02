@@ -59,6 +59,7 @@ export function buildFullReport(session, reportData) {
     strengths: Array.isArray(reportData?.strengths) ? reportData.strengths : [],
     weaknesses: Array.isArray(reportData?.weaknesses) ? reportData.weaknesses : [],
     mlClassification: reportData?.ml_classification || null,
+    codingSummary: Array.isArray(reportData?.coding_summary) ? reportData.coding_summary : null,
   };
 }
 
@@ -145,6 +146,27 @@ export function downloadReportAsText(report) {
   if (report.weaknesses?.length) {
     lines.push("", "AREAS FOR IMPROVEMENT", "---------------------", ...report.weaknesses.map((w) => `- ${w}`));
   }
+  if (report.codingSummary?.length) {
+    lines.push(
+      "",
+      "CODING & SQL BREAKDOWN",
+      "----------------------",
+      ...report.codingSummary.map((item) => {
+        const parts = [`- ${item.title} [${item.problem_type}/${item.difficulty}/${item.language}]`];
+        if (item.sample_total > 0 && item.sample_passed != null) {
+          parts.push(`Sample ${item.sample_passed}/${item.sample_total}`);
+        }
+        if (item.hidden_total > 0 && item.hidden_passed != null) {
+          parts.push(`Hidden ${item.hidden_passed}/${item.hidden_total}`);
+        } else if (item.status === "not_submitted") {
+          parts.push("Not Submitted");
+        } else if (item.hidden_evaluation_mode === "ai_and_reference_review") {
+          parts.push("AI & reference review (not executed locally)");
+        }
+        return parts.join(" · ");
+      })
+    );
+  }
 
   lines.push("", "FULL TRANSCRIPT", "---------------");
   if (pairs.length === 0) {
@@ -173,6 +195,25 @@ export function downloadReportAsHtml(report) {
 
   const weaknessesHtml = report.weaknesses?.length
     ? `<div class="card"><h2>Areas for Improvement</h2><ul>${report.weaknesses.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul></div>`
+    : "";
+
+  const codingSummaryHtml = report.codingSummary?.length
+    ? `<div class="card"><h2>Coding &amp; SQL Breakdown</h2><ul>${report.codingSummary
+        .map((item) => {
+          const stats = [];
+          if (item.sample_total > 0 && item.sample_passed != null) {
+            stats.push(`Sample: ${item.sample_passed}/${item.sample_total}`);
+          }
+          if (item.hidden_total > 0 && item.hidden_passed != null) {
+            stats.push(`Hidden: ${item.hidden_passed}/${item.hidden_total}`);
+          } else if (item.status === "not_submitted") {
+            stats.push("Not Submitted");
+          } else {
+            stats.push("AI & reference review");
+          }
+          return `<li><strong>${escapeHtml(item.title)}</strong> (${escapeHtml(item.problem_type)} · ${escapeHtml(item.difficulty)} · ${escapeHtml(item.language)}) — ${escapeHtml(stats.join(" · "))}</li>`;
+        })
+        .join("")}</ul></div>`
     : "";
 
   const feedbackHtml = report.feedback
@@ -251,6 +292,7 @@ export function downloadReportAsHtml(report) {
     ${feedbackHtml}
     ${strengthsHtml}
     ${weaknessesHtml}
+    ${codingSummaryHtml}
 
     <h2>Full Transcript</h2>
     ${transcriptHtml}

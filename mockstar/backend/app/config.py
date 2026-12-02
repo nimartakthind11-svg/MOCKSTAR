@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL_NAME: str = "gemini-3.5-flash-lite"
 
+    # External isolated code execution sandbox (optional; main backend never executes user code)
+    CODE_SANDBOX_URL: str = ""
+    CODE_SANDBOX_PROVIDER: str = "piston"
+    CODE_SANDBOX_TIMEOUT_SECONDS: float = 10.0
+
     # Pydantic Configuration to read from .env file
     model_config = SettingsConfigDict(
         env_file=os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"),
