@@ -109,12 +109,42 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
   const [questionCount, setQuestionCount] = useState(5);
   const [focusAreas, setFocusAreas]       = useState([]);
   const [customRole, setCustomRole]       = useState("");
+  const [isOtherRole, setIsOtherRole]     = useState(false);
+
+  const jobRoles = [
+    "Software Engineer",
+    "Frontend Developer",
+    "Backend Developer",
+    "Full Stack Developer",
+    "Data Analyst",
+    "Data Scientist",
+    "Machine Learning Engineer",
+    "DevOps Engineer",
+    "Cloud Engineer",
+    "Cybersecurity Engineer",
+    "QA Engineer",
+    "Product Manager",
+    "UI/UX Designer",
+  ];
 
   const allFocusAreas = ["Data Structures","System Design","Algorithms","React / Frontend","Node.js / Backend","REST APIs","Databases","Leadership","Problem Solving","Communication"];
   const toggleFocus = (area) => setFocusAreas(prev => prev.includes(area) ? prev.filter(a => a !== area) : [...prev, area]);
   const canStart = interviewType && difficulty && questionCount;
 
   const diffColor = difficulty === "easy" ? "#3a8f5e" : difficulty === "medium" ? "#C17D2B" : "#B84040";
+  const roleFieldStyle = {
+    width: "100%",
+    padding: "13px 18px",
+    borderRadius: 14,
+    border: `1.5px solid ${v("--border")}`,
+    background: v("--bg-card"),
+    color: v("--text-primary"),
+    fontSize: "0.88rem",
+    fontFamily: "'Inter', sans-serif",
+    outline: "none",
+    transition: "border-color 0.2s, box-shadow 0.2s",
+    boxSizing: "border-box",
+  };
 
   return (
     <div style={{ minHeight: "100vh", background: v("--bg-primary"), display: "flex", flexDirection: "column", transition: "background 0.3s" }}>
@@ -277,28 +307,49 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
             {/* Target Role */}
             <div>
               <SectionLabel number="05" label="Target Role (optional)" delay="0.36s" />
-              <div className="is-fade-up" style={{ animationDelay: "0.38s" }}>
-                <input
-                  type="text"
-                  placeholder="e.g. Frontend Engineer at Google"
-                  value={customRole}
-                  onChange={e => setCustomRole(e.target.value)}
+              <div className="is-fade-up" style={{ animationDelay: "0.38s", display: "flex", flexDirection: "column", gap: 10 }}>
+                <select
+                  aria-label="Target Role"
+                  value={isOtherRole ? "Other" : customRole}
+                  onChange={e => {
+                    const value = e.target.value;
+                    if (value === "Other") {
+                      setIsOtherRole(true);
+                      setCustomRole("");
+                    } else {
+                      setIsOtherRole(false);
+                      setCustomRole(value);
+                    }
+                  }}
                   style={{
-                    width: "100%",
-                    padding: "13px 18px",
-                    borderRadius: 14,
-                    border: `1.5px solid ${v("--border")}`,
-                    background: v("--bg-card"),
-                    color: v("--text-primary"),
-                    fontSize: "0.88rem",
-                    fontFamily: "'Inter', sans-serif",
-                    outline: "none",
-                    transition: "border-color 0.2s, box-shadow 0.2s",
-                    boxSizing: "border-box",
+                    ...roleFieldStyle,
+                    color: (isOtherRole || customRole) ? v("--text-primary") : v("--text-muted"),
+                    cursor: "pointer",
                   }}
                   onFocus={e => { e.target.style.borderColor = "var(--accent)"; e.target.style.boxShadow = "var(--shadow-glow)"; }}
                   onBlur={e => { e.target.style.borderColor = "var(--border)"; e.target.style.boxShadow = "none"; }}
-                />
+                >
+                  <option value="" style={{ color: v("--text-muted"), background: v("--bg-input") }}>Select a target role (optional)</option>
+                  {jobRoles.map(role => (
+                    <option key={role} value={role} style={{ color: v("--text-primary"), background: v("--bg-input") }}>
+                      {role}
+                    </option>
+                  ))}
+                  <option value="Other" style={{ color: v("--text-primary"), background: v("--bg-input") }}>Other</option>
+                </select>
+
+                {isOtherRole && (
+                  <input
+                    type="text"
+                    placeholder="Enter custom role (e.g. Blockchain Developer)"
+                    maxLength={100}
+                    value={customRole}
+                    onChange={e => setCustomRole(e.target.value)}
+                    style={roleFieldStyle}
+                    onFocus={e => { e.target.style.borderColor = "var(--accent)"; e.target.style.boxShadow = "var(--shadow-glow)"; }}
+                    onBlur={e => { e.target.style.borderColor = "var(--border)"; e.target.style.boxShadow = "none"; }}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -319,7 +370,7 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
               {/* Preview header */}
               <div style={{ padding: "18px 22px", borderBottom: `1px solid ${v("--border")}`, background: v("--bg-subtle") }}>
                 <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.62rem", letterSpacing: "0.14em", color: v("--text-muted"), textTransform: "uppercase", marginBottom: 5 }}>Session Preview</p>
-                <p style={{ fontSize: "1rem", fontWeight: 700, color: v("--text-primary"), fontFamily: "'Fraunces', serif", letterSpacing: "-0.01em", margin: 0 }}>{customRole || "Mock Interview"}</p>
+                <p style={{ fontSize: "1rem", fontWeight: 700, color: v("--text-primary"), fontFamily: "'Fraunces', serif", letterSpacing: "-0.01em", margin: 0 }}>{customRole.trim() || (isOtherRole ? "Custom Role" : "Mock Interview")}</p>
               </div>
 
               {/* Preview rows */}
@@ -375,7 +426,7 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
                 )}
 
                 <button
-                  onClick={() => canStart && !isStarting && handleStart({ interviewType, difficulty, questionCount, focusAreas, customRole })}
+                  onClick={() => canStart && !isStarting && handleStart({ interviewType, difficulty, questionCount, focusAreas, customRole: customRole.trim() })}
                   disabled={!canStart || isStarting}
                   style={{
                     display: "flex",

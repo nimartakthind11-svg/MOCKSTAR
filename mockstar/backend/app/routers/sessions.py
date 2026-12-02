@@ -26,9 +26,10 @@ def start_session(
     latest_resume = db.query(models.Resume).filter(models.Resume.user_id == current_user.id).order_by(models.Resume.uploaded_at.desc()).first()
     resume_text = latest_resume.file_content if latest_resume else None
 
-    # Fetch user profile to get focus domain
+    # Fetch user profile to get focus domain as fallback when no custom role is supplied
     profile = db.query(models.Profile).filter(models.Profile.user_id == current_user.id).first()
-    focus_domain = profile.focus_domain if profile else "Software Engineering"
+    profile_domain = profile.focus_domain.strip() if profile and profile.focus_domain else ""
+    target_role = config.custom_role or profile_domain or "Software Engineer"
 
     try:
         # Generate questions using Gemini Service
@@ -37,7 +38,8 @@ def start_session(
             difficulty=config.difficulty,
             focus_areas=config.focus_areas,
             question_count=config.question_count,
-            resume_text=resume_text
+            resume_text=resume_text,
+            custom_role=target_role
         )
     except Exception as e:
         raise HTTPException(

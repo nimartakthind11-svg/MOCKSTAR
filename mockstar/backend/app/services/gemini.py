@@ -75,10 +75,11 @@ class GeminiService:
         difficulty: str,
         focus_areas: Optional[List[str]],
         question_count: int,
-        resume_text: Optional[str] = None
+        resume_text: Optional[str] = None,
+        custom_role: Optional[str] = None
     ) -> List[str]:
         """
-        Generates custom interview questions based on the candidate's setup and resume.
+        Generates custom interview questions based on the candidate's target role, setup, and resume.
         """
         # Client not configured: fail loudly
         if not self.client:
@@ -87,17 +88,30 @@ class GeminiService:
                 "Set a valid GEMINI_API_KEY in your .env file."
             )
 
-        # Construct prompt
-        focus_str = ", ".join(focus_areas) if focus_areas else "General Topics"
+        # Construct prompt with target job role as primary instruction
+        role_str = custom_role.strip() if custom_role and custom_role.strip() else "Software Engineer"
+        focus_str = ", ".join(focus_areas) if focus_areas else "General role-relevant topics"
         prompt = (
-            f"Generate exactly {question_count} interview questions for a {interview_type} mock interview.\n"
-            f"Difficulty: {difficulty}\n"
-            f"Focus areas: {focus_str}\n"
+            f"You are conducting a {interview_type} mock interview for the target job role: {role_str}.\n"
+            f"Generate exactly {question_count} unique interview questions tailored specifically to a {role_str}.\n\n"
+            f"Interview Setup:\n"
+            f"- Target Job Role: {role_str}\n"
+            f"- Interview Type: {interview_type}\n"
+            f"- Difficulty Level: {difficulty}\n"
+            f"- Focus Areas: {focus_str}\n"
         )
         if resume_text:
-            prompt += f"Incorporate relevant context or technical details from the candidate's resume: \n{resume_text}\n"
-        
-        prompt += "\nThe questions should be professional, realistic, and tailored to the profile. Return them in a structured list."
+            prompt += f"\nCandidate Resume Context:\n{resume_text}\n"
+
+        prompt += (
+            f"\nInstructions:\n"
+            f"- Make the target job role ({role_str}) the primary focus of every question.\n"
+            f"- Reflect realistic responsibilities, tools, scenarios, and technical or behavioral expectations of a {role_str}.\n"
+            f"- Match the complexity and depth to the {difficulty} difficulty level and {interview_type} interview type.\n"
+            f"- Incorporate the selected focus areas and relevant details from the candidate's resume where applicable.\n"
+            f"- Avoid irrelevant generic questions and do not repeat or rephrase essentially identical questions.\n"
+            f"- Return exactly {question_count} questions in the required JSON format."
+        )
 
         try:
             # Generate structured response using Pydantic schema, with a
