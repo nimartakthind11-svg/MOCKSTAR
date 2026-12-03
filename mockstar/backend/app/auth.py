@@ -10,6 +10,12 @@ from app.database import get_db
 from app.config import settings
 from app import models
 
+credentials_exception = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Could not validate credentials",
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
 # Password hashing configuration
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -24,35 +30,33 @@ def get_password_hash(password: str) -> str:
     """Creates a secure bcrypt hash of a plain text password."""
     return pwd_context.hash(password)
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
-    """Generates a signed JWT access token containing the payload data."""
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
-    return encoded_jwt
-
-def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
+def get_current_user(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+) -> models.User:
     """
     FastAPI dependency that extracts the JWT token from the Authorization header,
     validates it, and retrieves the corresponding User object from the database.
     """
+
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    
+
     if not token:
         raise credentials_exception
 
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        user_id_str: str = payload.get("sub")
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM]
+        )
+
+        user_id_str = payload.get("sub")
+
         if user_id_str is None:
             raise credentials_exception
         parsed_user_id = uuid.UUID(str(user_id_str))
@@ -62,29 +66,39 @@ def get_current_user(token: Optional[str] = Depends(oauth2_scheme), db: Session 
     user = db.query(models.User).filter(models.User.id == parsed_user_id).first()
     if user is None:
         raise credentials_exception
-        
-    return user
 
+    return user
 
 def get_current_user_optional(
     token: Optional[str] = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> Optional[models.User]:
     """
-    Optional authentication dependency for endpoints that support both
-    authenticated and guest requests (e.g., feedback submission).
-    Returns the User if a valid Bearer JWT is provided, or None otherwise.
+    Supports both guest and authenticated requests.
+    Missing token means guest; invalid token means unauthorized.
     """
     if not token:
         return None
 
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-        user_id_str: str = payload.get("sub")
-        if user_id_str is None:
-            return None
-        user_id = uuid.UUID(user_id_str)
-    except (JWTError, ValueError):
-        return None
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM]
+        )
+        user_id_str = payload.get("sub")
 
-    return db.query(models.User).filter(models.User.id == user_id).first()
+        if user_id_str is None:
+            raise credentials_exception
+
+        user_id = uuid.UUID(user_id_str)
+
+    except (JWTError, ValueError):
+        raise credentials_exception
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+
+    if user is None:
+        raise credentials_exception
+
+    return user

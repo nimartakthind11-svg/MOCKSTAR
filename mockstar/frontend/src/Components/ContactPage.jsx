@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTheme } from "../context/ThemeContext";
 import FeedbackForm from "./FeedbackForm";
 
@@ -6,6 +6,82 @@ import FeedbackForm from "./FeedbackForm";
 // Additional support channels below are marked as configurable placeholders
 // so no fake contact details are invented.
 const CONTACT_EMAIL = "mocktane@gmail.com";
+
+const EmailAction = ({ subject }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (_) {
+      // Clipboard API may be blocked in non-HTTPS contexts
+    }
+  };
+
+  const encodedSubject = encodeURIComponent(subject);
+  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${CONTACT_EMAIL}&su=${encodedSubject}`;
+
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+      <a
+        href={`mailto:${CONTACT_EMAIL}?subject=${encodedSubject}`}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          fontSize: 14,
+          fontWeight: 600,
+          color: "var(--accent)",
+          textDecoration: "none",
+          fontFamily: "'Inter', sans-serif",
+        }}
+      >
+        {CONTACT_EMAIL}
+        <span aria-hidden="true">→</span>
+      </a>
+
+      <button
+        type="button"
+        onClick={handleCopy}
+        style={{
+          padding: "4px 10px",
+          borderRadius: 8,
+          border: "1px solid var(--border-strong)",
+          background: copied ? "rgba(58, 143, 94, 0.14)" : "var(--bg-subtle)",
+          color: copied ? "#3a8f5e" : "var(--text-secondary)",
+          fontSize: 11.5,
+          fontWeight: 600,
+          fontFamily: "'Inter', sans-serif",
+          cursor: "pointer",
+          transition: "all 0.15s ease",
+        }}
+      >
+        {copied ? "Copied!" : "Copy email"}
+      </button>
+
+      <a
+        href={gmailUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{
+          padding: "4px 10px",
+          borderRadius: 8,
+          border: "1px solid var(--border-strong)",
+          background: "var(--bg-subtle)",
+          color: "var(--text-secondary)",
+          fontSize: 11.5,
+          fontWeight: 600,
+          fontFamily: "'Inter', sans-serif",
+          textDecoration: "none",
+        }}
+      >
+        Open in Gmail
+      </a>
+    </div>
+  );
+};
 
 const ContactCard = ({ icon, label, title, description, action }) => (
   <div
@@ -254,24 +330,7 @@ const ContactPage = ({ onBack, isLoggedIn, onAuthClick }) => {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
               }
-              action={
-                <a
-                  href={`mailto:${CONTACT_EMAIL}?subject=Mockstar%20General%20Enquiry`}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "var(--accent)",
-                    textDecoration: "none",
-                    fontFamily: "'Inter', sans-serif",
-                  }}
-                >
-                  {CONTACT_EMAIL}
-                  <span aria-hidden="true">→</span>
-                </a>
-              }
+              action={<EmailAction subject="Mockstar General Enquiry" />}
             />
 
             <ContactCard
@@ -283,24 +342,7 @@ const ContactPage = ({ onBack, isLoggedIn, onAuthClick }) => {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
                 </svg>
               }
-              action={
-                <a
-                  href={`mailto:${CONTACT_EMAIL}?subject=Mockstar%20Technical%20Support`}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "var(--accent)",
-                    textDecoration: "none",
-                    fontFamily: "'Inter', sans-serif",
-                  }}
-                >
-                  {CONTACT_EMAIL}
-                  <span aria-hidden="true">→</span>
-                </a>
-              }
+              action={<EmailAction subject="Mockstar Technical Support" />}
             />
 
             <ContactCard

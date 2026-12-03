@@ -65,6 +65,9 @@ async function request(method, path, body = null, { timeoutMs = DEFAULT_TIMEOUT_
 
   if (!res.ok) {
     let errDetail = `HTTP ${res.status}`;
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      errDetail = `Server unavailable (HTTP ${res.status}). Make sure the backend server is running.`;
+    }
     let errData = null;
     try {
       errData = await res.json();
