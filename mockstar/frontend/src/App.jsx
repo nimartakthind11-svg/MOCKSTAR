@@ -16,6 +16,7 @@ import BuildProfile from "./Components/BuildProfile";
 import ResumeUpload from "./Components/ResumeUpload";
 import InterviewSetup from "./Components/InterviewSetup";
 import InterviewSession from "./Components/InterviewSession";
+import CodingSession from "./Components/CodingSession";
 import PerformanceReport from "./Components/PerformanceReport";
 import ContactPage from "./Components/ContactPage";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
@@ -48,6 +49,7 @@ function AppInner() {
   const [dashboardTab, setDashboardTab] = useState("overview");
   const [historyActionState, setHistoryActionState] = useState({ loadingId: null, action: null, error: null });
   const [sessionStartError, setSessionStartError] = useState(null);
+  const [initialSetupType, setInitialSetupType] = useState("technical");
   // Guards against duplicate /submit calls if "End Interview" fires more
   // than once (double-click, stray re-render, etc.) while a submission
   // for this session is already in flight.
@@ -202,6 +204,69 @@ function AppInner() {
     setUserProfile({ username: "", focusDomain: "", coreSkills: "", isBuilt: false });
   };
 
+  const handleSessionEnd = async (transcript, tabSwitchCount = 0, pasteCount = 0) => {
+    // Ignore any repeat invocation while a submission for this
+    // session is already in progress (e.g. rapid double-click on
+    // "End Interview" before the button visually disables).
+    if (isSubmittingEnd) return;
+    setIsSubmittingEnd(true);
+
+    let evaluation = null;
+    let finalScore = null;
+    let evaluationFailed = false;
+
+    try {
+      if (currentSessionId) {
+        try {
+          const formattedTranscript = transcript.map(m => ({
+            role: m.role,
+            text: m.text,
+            time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          }));
+          await sessionApi.submit(currentSessionId, formattedTranscript);
+          const report = await sessionApi.getReport(currentSessionId);
+          evaluation = report;
+          finalScore = report.score;
+        } catch (err) {
+          console.error("Error submitting session:", err);
+          evaluationFailed = true;
+        }
+      }
+
+      const score = finalScore ?? evaluation?.score ?? Math.min(65 + transcript.filter(m => m.role === "candidate").length * 5, 100);
+      const integrity = Math.max(0, 100 - tabSwitchCount * 10 - pasteCount * 15);
+      setCurrentSessionScore(score);
+      setCurrentSessionIntegrity(integrity);
+      setCurrentSessionIntegrityDetail({ tabSwitchCount, pasteCount });
+      setInterviewTranscript(transcript);
+      setAiReport(
+        evaluation ||
+        (evaluationFailed
+          ? { feedback: "AI evaluation couldn't be generated for this session (the evaluation request failed). Showing an estimated score instead.", strengths: [], weaknesses: [] }
+          : null)
+      );
+
+      const newSession = {
+        id: currentSessionId || Date.now(),
+        role: interviewConfig?.customRole || interviewConfig?.interviewType || "Practice Session",
+        date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
+        interviewType: interviewConfig?.interviewType || "mixed",
+        difficulty: interviewConfig?.difficulty || "medium",
+        questionCount: interviewConfig?.questionCount ?? null,
+        focusAreas: interviewConfig?.focusAreas || [],
+        status: evaluationFailed ? "in_progress" : "completed",
+        score,
+        hasScore: true,
+        scoreColor: scoreToColor(score),
+      };
+      setSessions(prev => [newSession, ...prev]);
+      setSelectedHistoryReport(null);
+      setCurrentView("performance-report");
+    } finally {
+      setIsSubmittingEnd(false);
+    }
+  };
+
   if (isLoggedIn) {
     if (currentView === "build-profile") {
       return (
@@ -228,7 +293,8 @@ function AppInner() {
     if (currentView === "interview-setup") {
       return (
         <InterviewSetup
-          onBack={() => setCurrentView("resume-upload")}
+          initialType={initialSetupType}
+          onBack={() => setCurrentView(initialSetupType === "coding" ? "dashboard" : "resume-upload")}
           startError={sessionStartError}
           onStart={async (config) => {
             setSessionStartError(null);
@@ -240,9 +306,10 @@ function AppInner() {
               setCurrentSessionId(res.session_id);
               setInterviewConfig({
                 ...config,
-                questions: res.questions
+                questions: res.questions,
+                challenges: res.challenges || [],
               });
-              setCurrentView("interview-session");
+              setCurrentView(config.interviewType === "coding" ? "coding-session" : "interview-session");
             } catch (err) {
               console.error("Failed to start session:", err);
               setCurrentSessionId(null);
@@ -252,10 +319,19 @@ function AppInner() {
                   ? err.message
                   : "Our AI service is a bit busy right now, please try again in a minute."
               );
-              // Deliberately do NOT navigate to interview-session here —
-              // there are no real backend questions to show.
             }
           }}
+        />
+      );
+    }
+
+    if (currentView === "coding-session") {
+      return (
+        <CodingSession
+          config={interviewConfig}
+          sessionId={currentSessionId}
+          isSubmitting={isSubmittingEnd}
+          onEnd={handleSessionEnd}
         />
       );
     }
@@ -265,78 +341,7 @@ function AppInner() {
         <InterviewSession
           config={interviewConfig}
           isSubmitting={isSubmittingEnd}
-          onEnd={async (transcript, tabSwitchCount = 0, pasteCount = 0) => {
-            // Ignore any repeat invocation while a submission for this
-            // session is already in progress (e.g. rapid double-click on
-            // "End Interview" before the button visually disables).
-            if (isSubmittingEnd) return;
-            setIsSubmittingEnd(true);
-
-            let evaluation = null;
-            let finalScore = null;
-            let evaluationFailed = false;
-
-            try {
-              if (currentSessionId) {
-                try {
-                  const formattedTranscript = transcript.map(m => ({
-                    role: m.role,
-                    text: m.text,
-                    time: m.time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                  }));
-                  await sessionApi.submit(currentSessionId, formattedTranscript);
-                  const report = await sessionApi.getReport(currentSessionId);
-                  evaluation = report;
-                  finalScore = report.score;
-                } catch (err) {
-                  console.error("Error submitting session:", err);
-                  evaluationFailed = true;
-                }
-              }
-
-              const score = finalScore ?? evaluation?.score ?? Math.min(65 + transcript.filter(m => m.role === "candidate").length * 5, 100);
-              // Real integrity score based on detected tab switches and pasted
-              // answers during the session, instead of a hardcoded 100%.
-              // Tab switches cost 10 points each, pastes cost 15 each
-              // (pasting a pre-written answer is a stronger integrity signal
-              // than briefly switching tabs), floored at 0.
-              const integrity = Math.max(0, 100 - tabSwitchCount * 10 - pasteCount * 15);
-              setCurrentSessionScore(score);
-              setCurrentSessionIntegrity(integrity);
-              setCurrentSessionIntegrityDetail({ tabSwitchCount, pasteCount });
-              setInterviewTranscript(transcript);
-              setAiReport(
-                evaluation ||
-                (evaluationFailed
-                  ? { feedback: "AI evaluation couldn't be generated for this session (the evaluation request failed). Showing an estimated score instead.", strengths: [], weaknesses: [] }
-                  : null)
-              );
-
-              // Record the completed session in local state
-              const newSession = {
-                id: currentSessionId || Date.now(),
-                role: interviewConfig?.customRole || interviewConfig?.interviewType || "Practice Session",
-                date: new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
-                interviewType: interviewConfig?.interviewType || "mixed",
-                difficulty: interviewConfig?.difficulty || "medium",
-                questionCount: interviewConfig?.questionCount ?? null,
-                focusAreas: interviewConfig?.focusAreas || [],
-                status: evaluationFailed ? "in_progress" : "completed",
-                score,
-                hasScore: true,
-                scoreColor: scoreToColor(score),
-              };
-              setSessions(prev => [newSession, ...prev]);
-              setSelectedHistoryReport(null);
-              // Redirect to the report page as soon as submission resolves.
-              setCurrentView("performance-report");
-            } finally {
-              // Reset regardless of outcome — safe even though this view is
-              // about to unmount, and prevents a stuck disabled button in
-              // any edge case where navigation doesn't happen.
-              setIsSubmittingEnd(false);
-            }
-          }}
+          onEnd={handleSessionEnd}
         />
       );
     }
@@ -359,6 +364,7 @@ function AppInner() {
         weaknesses: aiReport?.weaknesses || [],
         // ML performance tier (null when the AI evaluation failed)
         mlClassification: aiReport?.ml_classification || null,
+        codingSummary: Array.isArray(aiReport?.coding_summary) ? aiReport.coding_summary : null,
         // Only a real backend report (has a score) allows an on-demand lookup;
         // after a failed evaluation nothing extra is fetched or shown.
         sessionId: aiReport && "score" in aiReport ? currentSessionId : null,
@@ -395,7 +401,14 @@ function AppInner() {
         onLogout={handleLogout}
         onEditProfile={() => setCurrentView("build-profile")}
         onUploadResume={() => setCurrentView("resume-upload")}
-        onStartSession={() => setCurrentView("resume-upload")}
+        onStartSession={() => {
+          setInitialSetupType("technical");
+          setCurrentView("resume-upload");
+        }}
+        onStartCodingSession={() => {
+          setInitialSetupType("coding");
+          setCurrentView("interview-setup");
+        }}
         onViewReport={handleViewReport}
         onDownloadReport={handleDownloadReport}
         onDeleteSession={handleDeleteSession}

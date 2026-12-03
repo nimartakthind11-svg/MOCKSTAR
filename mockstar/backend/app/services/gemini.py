@@ -170,6 +170,8 @@ class GeminiService:
 
         prompt = (
             f"Analyze the following mock interview transcript for a candidate specializing in {focus_domain or 'Software Engineering'}.\n"
+            f"Some answers may include programming code or SQL queries with automated test-case pass counts. "
+            f"Evaluate both conceptual explanations and code/SQL correctness, edge-case handling, and efficiency.\n"
             f"Rate the candidate's answers on a scale from 0 to 100, provide a high-level review, list 2-3 specific strengths, and 2-3 areas for improvement.\n\n"
             f"Transcript:\n{transcript_str}\n"
         )

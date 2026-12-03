@@ -87,7 +87,7 @@ const PreviewRow = ({ label, value, valueColor }) => (
   </div>
 );
 
-const InterviewSetup = ({ onBack, onStart, startError }) => {
+const InterviewSetup = ({ onBack, onStart, startError, initialType = "technical" }) => {
   const [isStarting, setIsStarting] = useState(false);
 
   const handleStart = async (config) => {
@@ -104,9 +104,9 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
   };
 
   injectStyles();
-  const [interviewType, setInterviewType] = useState("technical");
+  const [interviewType, setInterviewType] = useState(initialType);
   const [difficulty, setDifficulty]       = useState("medium");
-  const [questionCount, setQuestionCount] = useState(5);
+  const [questionCount, setQuestionCount] = useState(initialType === "coding" ? 3 : 5);
   const [focusAreas, setFocusAreas]       = useState([]);
   const [customRole, setCustomRole]       = useState("");
   const [isOtherRole, setIsOtherRole]     = useState(false);
@@ -127,7 +127,20 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
     "UI/UX Designer",
   ];
 
-  const allFocusAreas = ["Data Structures","System Design","Algorithms","React / Frontend","Node.js / Backend","REST APIs","Databases","Leadership","Problem Solving","Communication"];
+  const isCodingType = interviewType === "coding";
+  const allFocusAreas = isCodingType
+    ? ["Arrays & Hashing", "Strings & Sliding Window", "Stacks & Trees", "Dynamic Programming", "SQL & Databases", "Window Functions"]
+    : ["Data Structures","System Design","Algorithms","React / Frontend","Node.js / Backend","REST APIs","Databases","Leadership","Problem Solving","Communication"];
+  const questionOptions = isCodingType ? [1, 2, 3, 5] : [3, 5, 8, 10];
+  const handleSelectType = (nextType) => {
+    setInterviewType(nextType);
+    setFocusAreas([]);
+    if (nextType === "coding" && ![1, 2, 3, 5].includes(questionCount)) {
+      setQuestionCount(3);
+    } else if (nextType !== "coding" && ![3, 5, 8, 10].includes(questionCount)) {
+      setQuestionCount(5);
+    }
+  };
   const toggleFocus = (area) => setFocusAreas(prev => prev.includes(area) ? prev.filter(a => a !== area) : [...prev, area]);
   const canStart = interviewType && difficulty && questionCount;
 
@@ -220,10 +233,11 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
             {/* Type */}
             <div>
               <SectionLabel number="01" label="Interview Type" delay="0.08s" />
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
-                <OptionCard delay="0.1s" label="Technical" sublabel="DSA, system design, code" selected={interviewType === "technical"} onClick={() => setInterviewType("technical")} />
-                <OptionCard delay="0.13s" label="Behavioral" sublabel="Soft skills & leadership" selected={interviewType === "behavioral"} onClick={() => setInterviewType("behavioral")} />
-                <OptionCard delay="0.16s" label="Mixed" sublabel="Best of both worlds" selected={interviewType === "mixed"} onClick={() => setInterviewType("mixed")} />
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10 }}>
+                <OptionCard delay="0.1s" label="Technical" sublabel="DSA, system design, concepts" selected={interviewType === "technical"} onClick={() => handleSelectType("technical")} />
+                <OptionCard delay="0.12s" label="Coding & SQL" sublabel="Live code & SQL editor + tests" selected={interviewType === "coding"} onClick={() => handleSelectType("coding")} />
+                <OptionCard delay="0.14s" label="Behavioral" sublabel="Soft skills & leadership" selected={interviewType === "behavioral"} onClick={() => handleSelectType("behavioral")} />
+                <OptionCard delay="0.16s" label="Mixed" sublabel="Best of both worlds" selected={interviewType === "mixed"} onClick={() => handleSelectType("mixed")} />
               </div>
             </div>
 
@@ -239,9 +253,9 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
 
             {/* Questions */}
             <div>
-              <SectionLabel number="03" label="Number of Questions" delay="0.28s" />
+              <SectionLabel number="03" label={isCodingType ? "Number of Challenges" : "Number of Questions"} delay="0.28s" />
               <div className="is-fade-up" style={{ animationDelay: "0.3s", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                {[3, 5, 8, 10].map(n => {
+                {questionOptions.map(n => {
                   const active = questionCount === n;
                   return (
                     <button
@@ -375,10 +389,10 @@ const InterviewSetup = ({ onBack, onStart, startError }) => {
 
               {/* Preview rows */}
               <div style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: 14 }}>
-                <PreviewRow label="Type" value={interviewType ? interviewType.charAt(0).toUpperCase() + interviewType.slice(1) : "—"} />
+                <PreviewRow label="Type" value={interviewType === "coding" ? "Coding & SQL" : interviewType ? interviewType.charAt(0).toUpperCase() + interviewType.slice(1) : "—"} />
                 <PreviewRow label="Difficulty" value={difficulty ? difficulty.charAt(0).toUpperCase() + difficulty.slice(1) : "—"} valueColor={diffColor} />
-                <PreviewRow label="Questions" value={`${questionCount} questions`} />
-                <PreviewRow label="Est. Time" value={`~${questionCount * 4} min`} />
+                <PreviewRow label={isCodingType ? "Challenges" : "Questions"} value={`${questionCount} ${isCodingType ? (questionCount === 1 ? "challenge" : "challenges") : "questions"}`} />
+                <PreviewRow label="Est. Time" value={`~${questionCount * (isCodingType ? 10 : 4)} min`} />
 
                 <div>
                   <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.65rem", color: v("--text-muted"), textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 }}>Focus Areas</p>

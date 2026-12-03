@@ -631,6 +631,7 @@ const OverviewTab = ({
   sessions,
   onUploadResume,
   onStartSession,
+  onStartCodingSession,
   onEditProfile,
   onTabChange,
   onViewReport,
@@ -739,6 +740,19 @@ const OverviewTab = ({
         Start Practice Session
         <span>→</span>
       </button>
+      {onStartCodingSession && (
+        <button
+          onClick={onStartCodingSession}
+          style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "11px 22px", background: "transparent", color: "var(--text-primary)", border: "1.5px solid var(--border-strong)", borderRadius: 999, fontSize: 14, fontWeight: 500, cursor: "pointer", transition: "all 0.2s" }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor = "var(--accent)"; e.currentTarget.style.color = "var(--accent)"; e.currentTarget.style.background = "var(--accent-soft)"; }}
+          onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--border-strong)"; e.currentTarget.style.color = "var(--text-primary)"; e.currentTarget.style.background = "transparent"; }}
+        >
+          <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
+          </svg>
+          Coding &amp; SQL
+        </button>
+      )}
     </div>
 
     {/* Recent sessions */}
@@ -909,7 +923,7 @@ const SessionsTab = ({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {["all", "technical", "behavioral", "mixed"].map((t) => (
+            {["all", "coding", "technical", "behavioral", "mixed"].map((t) => (
               <button
                 key={t}
                 type="button"
@@ -1163,6 +1177,7 @@ const Dashboard = ({
   onEditProfile,
   onUploadResume,
   onStartSession,
+  onStartCodingSession,
   sessions = [],
   onNavigate,
   initialTab = "overview",
@@ -1191,6 +1206,7 @@ const Dashboard = ({
             sessions={sessions}
             onUploadResume={onUploadResume}
             onStartSession={onStartSession}
+            onStartCodingSession={onStartCodingSession}
             onEditProfile={onEditProfile}
             onTabChange={setActiveTab}
             onViewReport={onViewReport}

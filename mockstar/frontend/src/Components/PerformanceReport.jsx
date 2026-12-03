@@ -17,6 +17,63 @@ const injectStyles = () => {
 
 const v = (n) => `var(${n})`;
 
+const renderAnswerText = (text) => {
+  if (!text) return null;
+  const segments = String(text).split(/(```[a-zA-Z0-9_+-]*\n[\s\S]*?```)/g);
+  return segments.map((seg, idx) => {
+    const match = seg.match(/^```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```$/);
+    if (match) {
+      const lang = match[1] || "code";
+      const codeBody = match[2];
+      return (
+        <div
+          key={idx}
+          style={{
+            marginTop: 10,
+            background: v("--bg-subtle"),
+            border: `1px solid ${v("--border")}`,
+            borderRadius: 12,
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              padding: "6px 12px",
+              borderBottom: `1px solid ${v("--border")}`,
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: "0.7rem",
+              fontWeight: 700,
+              color: v("--accent"),
+              textTransform: "uppercase",
+            }}
+          >
+            {lang}
+          </div>
+          <pre
+            style={{
+              margin: 0,
+              padding: "12px 14px",
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: "0.84rem",
+              color: v("--text-primary"),
+              overflowX: "auto",
+              lineHeight: 1.55,
+            }}
+          >
+            {codeBody}
+          </pre>
+        </div>
+      );
+    }
+    if (!seg.trim()) return null;
+    return (
+      <p key={idx} style={{ fontSize: "0.95rem", color: v("--text-muted"), margin: 0, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+        {seg.trim()}
+      </p>
+    );
+  });
+};
+
 const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
   injectStyles();
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
@@ -342,6 +399,107 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
             </section>
           )}
 
+          {/* Coding & SQL Breakdown (for coding sessions) */}
+          {Array.isArray(report.codingSummary) && report.codingSummary.length > 0 && (
+            <section className="pr-fade-up print-clean" style={{ animationDelay: "0.18s", background: v("--bg-card"), border: `1px solid ${v("--border")}`, borderRadius: 24, padding: "clamp(20px, 4vw, 32px)", boxShadow: v("--shadow-sm"), display: "flex", flexDirection: "column", gap: 16 }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                <div>
+                  <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--accent"), textTransform: "uppercase", letterSpacing: "0.1em", margin: "0 0 6px", fontWeight: 700 }}>Hands-On Assessment</p>
+                  <h2 style={{ fontFamily: "'Fraunces', serif", fontSize: "1.4rem", fontWeight: 600, color: v("--text-primary"), margin: 0, letterSpacing: "-0.01em" }}>
+                    Coding &amp; SQL Breakdown
+                  </h2>
+                </div>
+                <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.75rem", color: v("--text-muted") }}>
+                  {report.codingSummary.filter((c) => c.status !== "not_submitted").length}/{report.codingSummary.length} submitted
+                </span>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
+                {report.codingSummary.map((item, idx) => {
+                  const hasSample = item.sample_total > 0 && item.sample_passed != null;
+                  const sampleAllOk = hasSample && item.sample_passed === item.sample_total;
+                  const hasHidden = item.hidden_total > 0 && item.hidden_passed != null;
+                  const hiddenAllOk = hasHidden && item.hidden_passed === item.hidden_total;
+                  const notSubmitted = item.status === "not_submitted";
+                  const unexecutedRemote = item.hidden_evaluation_mode === "ai_and_reference_review" && !hasSample && !notSubmitted;
+
+                  return (
+                    <div
+                      key={item.challenge_id || idx}
+                      style={{
+                        background: v("--bg-subtle"),
+                        border: `1px solid ${v("--border")}`,
+                        borderRadius: 16,
+                        padding: 18,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                        <div>
+                          <div style={{ fontFamily: "'Fraunces', serif", fontSize: "1.02rem", fontWeight: 600, color: v("--text-primary") }}>
+                            {item.title}
+                          </div>
+                          <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--text-muted"), marginTop: 4, textTransform: "uppercase" }}>
+                            {item.problem_type} · {item.difficulty} · {item.language}
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            padding: "3px 9px",
+                            borderRadius: 999,
+                            fontFamily: "'JetBrains Mono', monospace",
+                            fontSize: "0.68rem",
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                            background: notSubmitted
+                              ? "rgba(133, 119, 112, 0.14)"
+                              : (hiddenAllOk || (sampleAllOk && !hasHidden))
+                                ? "rgba(58, 143, 94, 0.14)"
+                                : "var(--accent-soft)",
+                            color: notSubmitted
+                              ? v("--text-muted")
+                              : (hiddenAllOk || (sampleAllOk && !hasHidden))
+                                ? "#3a8f5e"
+                                : v("--accent"),
+                          }}
+                        >
+                          {notSubmitted
+                            ? "Not Submitted"
+                            : hasHidden
+                              ? `${item.hidden_passed}/${item.hidden_total} Hidden`
+                              : unexecutedRemote
+                                ? "AI Review Only"
+                                : "Submitted"}
+                        </span>
+                      </div>
+
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontFamily: "'JetBrains Mono', monospace", fontSize: "0.74rem", color: v("--text-secondary") }}>
+                        {hasSample && (
+                          <span style={{ color: sampleAllOk ? "#3a8f5e" : "#C17D2B" }}>
+                            Sample: {item.sample_passed}/{item.sample_total}
+                          </span>
+                        )}
+                        {hasHidden ? (
+                          <span style={{ color: hiddenAllOk ? "#3a8f5e" : "#C17D2B" }}>
+                            Hidden: {item.hidden_passed}/{item.hidden_total}
+                          </span>
+                        ) : item.hidden_total > 0 ? (
+                          <span>
+                            {unexecutedRemote
+                              ? "Not executed locally (no remote sandbox); evaluated via AI & reference solution"
+                              : `${item.hidden_total} hidden cases reviewed by AI`}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* ML performance tier (supplementary; renders nothing if unavailable) */}
           <MLPerformanceInsight classification={report.mlClassification} sessionId={report.sessionId} />
 
@@ -366,7 +524,7 @@ const PerformanceReport = ({ report, onBackToDash, onRetry }) => {
                     </div>
                     <div style={{ marginLeft: 16, borderLeft: `2px solid ${v("--border")}`, paddingLeft: 24 }}>
                       <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "0.7rem", color: v("--accent"), margin: "0 0 6px", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700 }}>Your Answer</p>
-                      <p style={{ fontSize: "0.95rem", color: v("--text-muted"), margin: 0, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{msg.text}</p>
+                      {renderAnswerText(msg.text)}
                     </div>
                   </div>
                 ))}
